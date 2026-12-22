@@ -39,6 +39,7 @@
 .vtl-avatar[data-animate] * {
   transform-box: fill-box;
   transform-origin: center;
+  /* style-allow: 循环播放的等待动画 */
   animation-duration: 1.4s;
   animation-timing-function: var(--motion-ease-standard);
   animation-iteration-count: infinite;

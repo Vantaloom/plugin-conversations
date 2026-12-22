@@ -851,6 +851,7 @@ button.vtl-agent-tool-row:hover .vtl-agent-tool-row-label {
 
 .vtl-jump-flash {
   border-radius: var(--radius-4xl);
+  /* style-allow: 要停得够久，眼睛才找得到跳到了哪一行 */
   animation: vtl-jump-flash-fade 1.1s ease-out;
 }
 
