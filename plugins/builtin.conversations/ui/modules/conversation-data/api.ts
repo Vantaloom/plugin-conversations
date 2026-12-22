@@ -394,5 +394,18 @@ declare module "cordis" {
   }
 }
 
-export * from "../../data/hooks"
+export {
+  useArtifactContent,
+  useConversation,
+  useConversationArtifacts,
+  useConversationArtifactsReady,
+  useConversationEvents,
+  useConversationFolders,
+  useConversationList,
+  useConversationListStatus,
+  useConversationTags,
+  useConversationTimeline,
+  useConversations,
+  useHomeConversationId,
+} from "../../data/hooks"
 export { forkAndOpen, type ForkRequest } from "../../data/fork-and-open"
