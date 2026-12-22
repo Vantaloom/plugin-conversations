@@ -235,6 +235,8 @@ func (h *Handler) appendStructuredTurnError(
 		title = "流式输出中途中断"
 	case strings.Contains(lower, "no enabled model route matches"):
 		title = "未匹配到可用模型路由"
+	case strings.Contains(lower, "no enabled plugin speaks"):
+		title = "模型协议插件未启用"
 	case strings.Contains(lower, "not installed") || strings.Contains(lower, "not found on path"):
 		title = "未找到智能体可执行程序"
 	case strings.Contains(lower, "missing_base_url") || strings.Contains(lower, "direct base url"):

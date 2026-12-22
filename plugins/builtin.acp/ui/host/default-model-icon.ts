@@ -1,6 +1,6 @@
 // 名为 `default` 的模型画什么图标：按会话的智能体在 ACP_AGENT_KINDS 里找（各独立智能体插件登记）。
 
-import type { ModelIconComponent } from "@vantaloom/plugin-sdk/shared/model-icon"
+import type { ModelIconComponent } from "@vantaloom/plugin-sdk/plugins/model-gateway/model-icon"
 
 import { type AcpAgentKindEntry, pickAcpAgentKind } from "../modules/acp/extension-points"
 

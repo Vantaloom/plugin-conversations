@@ -12,7 +12,7 @@ import { cn } from "@vantaloom/ui/lib/utils"
 import { SETTINGS_DIALOG_IDS, SETTINGS_EVENTS } from "@vantaloom/plugin-sdk/plugins/settings/extension-points"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 import { MenuCheckBox } from "@vantaloom/plugin-sdk/shared/menu"
-import { RecognizedModelIcon } from "@vantaloom/plugin-sdk/shared/model-icon"
+import { RecognizedModelIcon } from "@vantaloom/plugin-sdk/plugins/model-gateway/model-icon"
 
 import type {
   AcpOfficialModel,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 
-import type { ModelIconComponent } from "@vantaloom/plugin-sdk/shared/model-icon"
+import type { ModelIconComponent } from "@vantaloom/plugin-sdk/plugins/model-gateway/model-icon"
 
 import { pickAgentDefaultModelIcon } from "./default-model-icon"
 

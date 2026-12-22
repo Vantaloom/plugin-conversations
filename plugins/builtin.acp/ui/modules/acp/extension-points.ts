@@ -7,7 +7,7 @@
 
 import type * as React from "react"
 
-import type { ModelIconComponent } from "@vantaloom/plugin-sdk/shared/model-icon"
+import type { ModelIconComponent } from "@vantaloom/plugin-sdk/plugins/model-gateway/model-icon"
 
 export const ACP_AGENT_KINDS = "acp.agent-kinds"
 

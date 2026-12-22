@@ -4,7 +4,7 @@ import { toast } from "@vantaloom/ui/components/sonner"
 import type { AgentInputComposerProps, AgentInputOption } from "../../../builtin.conversations/ui/modules/composer/api"
 import type { FlatGatewayUsableModel } from "@vantaloom/plugin-sdk/plugins/model-gateway/api"
 import type { TFunction } from "@vantaloom/plugin-sdk/shared/i18n"
-import { isModelIconRecognized, type ModelIconComponent, RecognizedModelIcon } from "@vantaloom/plugin-sdk/shared/model-icon"
+import { isModelIconRecognized, type ModelIconComponent, RecognizedModelIcon } from "@vantaloom/plugin-sdk/plugins/model-gateway/model-icon"
 
 import type { AcpRuntimeOverride, AgentRuntime } from "../modules/acp/api"
 import type { AcpAgentKindEntry } from "../modules/acp/extension-points"

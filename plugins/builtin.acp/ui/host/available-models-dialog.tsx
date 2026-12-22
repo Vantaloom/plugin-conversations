@@ -14,7 +14,7 @@ import { EmptyState } from "@vantaloom/plugin-sdk/shared/empty-state"
 import { SearchField } from "@vantaloom/plugin-sdk/shared/gallery"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 import { MenuCheckBox } from "@vantaloom/plugin-sdk/shared/menu"
-import { RecognizedModelIcon } from "@vantaloom/plugin-sdk/shared/model-icon"
+import { RecognizedModelIcon } from "@vantaloom/plugin-sdk/plugins/model-gateway/model-icon"
 
 import {
   type AgentRuntime,

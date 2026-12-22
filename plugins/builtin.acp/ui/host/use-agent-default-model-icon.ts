@@ -1,6 +1,6 @@
 import { useContributions } from "@vantaloom/workbench-kernel"
 
-import type { ModelIconComponent } from "@vantaloom/plugin-sdk/shared/model-icon"
+import type { ModelIconComponent } from "@vantaloom/plugin-sdk/plugins/model-gateway/model-icon"
 
 import { pickAgentDefaultModelIcon } from "./default-model-icon"
 import { ACP_AGENT_KINDS, type AcpAgentKindEntry } from "../modules/acp/extension-points"
