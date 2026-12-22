@@ -1,0 +1,134 @@
+/* 点阵加载器（agent-conversation-flow/dot-matrix-loader.tsx）。 */
+
+.vtl-dot-matrix-loader {
+  display: inline-grid;
+  grid-template-columns: repeat(3, var(--vtl-dot-size));
+  grid-template-rows: repeat(3, var(--vtl-dot-size));
+  gap: var(--vtl-dot-gap);
+  width: max-content;
+  height: max-content;
+  vertical-align: middle;
+  --vtl-dot-size: 4px;
+  --vtl-dot-gap: 4px;
+  --vtl-dot-duration: 1120ms;
+}
+
+.vtl-dot-matrix-loader-dot {
+  display: block;
+  width: var(--vtl-dot-size);
+  height: var(--vtl-dot-size);
+  border-radius: 9999px;
+  background: currentColor;
+  opacity: 0.22;
+  transform: scale(0.86);
+  transform-origin: center;
+}
+
+.vtl-dot-matrix-loader[data-animated="true"] .vtl-dot-matrix-loader-dot {
+  animation-duration: var(--vtl-dot-duration);
+  animation-delay: var(--vtl-dot-delay);
+  animation-iteration-count: infinite;
+  animation-timing-function: var(--motion-ease-smooth-out);
+}
+
+.vtl-dot-matrix-loader-pulse[data-animated="true"] .vtl-dot-matrix-loader-dot {
+  animation-name: vtl-dot-matrix-pulse;
+}
+
+.vtl-dot-matrix-loader-wave[data-animated="true"] .vtl-dot-matrix-loader-dot {
+  animation-name: vtl-dot-matrix-wave;
+}
+
+.vtl-dot-matrix-loader-orbit[data-animated="true"] .vtl-dot-matrix-loader-dot {
+  animation-name: vtl-dot-matrix-orbit;
+}
+
+.vtl-dot-matrix-loader-binary[data-animated="true"] .vtl-dot-matrix-loader-dot {
+  animation-name: vtl-dot-matrix-binary;
+  animation-timing-function: steps(4, end);
+}
+
+/* 静止的 ×（#121）：重试用完的错误行。两条对角线（1、3、5、7、9 号点）点亮。
+   写在这里而不是用工具类：上面的点样式不分层，@layer utilities 里的规则压不过它。 */
+.vtl-dot-matrix-loader[data-glyph="x"] .vtl-dot-matrix-loader-dot:nth-child(odd) {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@keyframes vtl-dot-matrix-pulse {
+  0%,
+  100% {
+    opacity: 0.2;
+    transform: scale(0.82);
+  }
+
+  45% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes vtl-dot-matrix-wave {
+  0%,
+  100% {
+    opacity: 0.18;
+    transform: scale(0.8);
+  }
+
+  35%,
+  58% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes vtl-dot-matrix-orbit {
+  0%,
+  100% {
+    opacity: 0.16;
+    transform: scale(0.78);
+  }
+
+  12%,
+  32% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  48% {
+    opacity: 0.34;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes vtl-dot-matrix-binary {
+  0%,
+  100% {
+    opacity: 0.16;
+    transform: scale(0.78);
+  }
+
+  25%,
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  75% {
+    opacity: 0.3;
+    transform: scale(0.88);
+  }
+}
+
+/* 减弱动效：静止的点阵压平；正在动的那种（正在… / 思考中）表达的是状态不是装饰，照常动。 */
+@media (prefers-reduced-motion: reduce) {
+  .vtl-dot-matrix-loader:not([data-animated="true"]) .vtl-dot-matrix-loader-dot {
+    animation: none !important;
+    opacity: 0.72;
+    transform: none;
+  }
+  .vtl-dot-matrix-loader[data-animated="true"] .vtl-dot-matrix-loader-dot {
+    animation-duration: var(--vtl-dot-duration, 1120ms) !important;
+    animation-iteration-count: infinite !important;
+  }
+}

@@ -21,7 +21,7 @@ import {
   TimerIcon,
 } from "lucide-react"
 
-import { AgentsGlyph } from "@vantaloom/plugin-sdk/shared/sidebar-icons"
+import { AgentsGlyph } from "./glyphs"
 import { DEFAULT_ROW_APPEARANCE } from "../modules/conversation-list/extension-points"
 import { type Machine, useMachines } from "@vantaloom/plugin-sdk/plugins/shell/api"
 import { PR_STATUS_META, PrStatusIcon } from "@vantaloom/plugin-sdk/shared/pr-status"

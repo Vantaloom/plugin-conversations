@@ -10,6 +10,7 @@
 import "./styles/markdown.css"
 import "./styles/rows.css"
 import "./styles/rows-extra.css"
+import "./styles/dot-matrix-loader.css"
 import "./styles/artifacts.css"
 
 import type { Context } from "@vantaloom/workbench-kernel"

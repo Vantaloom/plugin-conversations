@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Loader2Icon } from "lucide-react"
 
-import { shellOutputText, shellOutputAnchorOffset } from "@vantaloom/ui/lib/ansi"
+import { shellOutputText, shellOutputAnchorOffset } from "./ansi"
 import { cn } from "@vantaloom/ui/lib/utils"
 import {
   mergeShellOutputPage,

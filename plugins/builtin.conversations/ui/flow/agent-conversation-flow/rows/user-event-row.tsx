@@ -17,10 +17,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@vantaloom/ui/components/dropdown-menu"
-import {
-  HoldConfirmItem,
-  resolveInlineRollbackMode,
-} from "@vantaloom/plugin-sdk/shared/hold-confirm-item"
+import { HoldConfirmItem } from "@vantaloom/plugin-sdk/shared/hold-confirm-item"
+import { resolveInlineRollbackMode } from "../helpers/rollback-button"
 import { MENU_CONTENT_CLASS } from "@vantaloom/plugin-sdk/shared/menu"
 import { isRoundCutUserEvent } from "../../../modules/conversation-data/round-cut"
 import { toast } from "@vantaloom/ui/components/sonner"

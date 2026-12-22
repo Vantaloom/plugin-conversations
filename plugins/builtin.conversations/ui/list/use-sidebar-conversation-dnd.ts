@@ -17,7 +17,7 @@ import type { SidebarConversation } from "../modules/conversation-list/contract"
 import {
   collectFolderSubtreeIds,
   computeReorderedSortOrders,
-} from "@vantaloom/plugin-sdk/shared/workbench-drag"
+} from "@vantaloom/plugin-sdk/plugins/drag-drop/api"
 
 import { CONVERSATION_FLOW_TAB_KIND } from "./conversation-tree-query"
 import type { ConversationRowProps } from "../modules/conversation-list/extension-points"

@@ -1,7 +1,7 @@
 import * as React from "react"
 import { RefreshCwIcon } from "lucide-react"
 
-import { DotMatrixLoader } from "@vantaloom/ui/components/dot-matrix-loader"
+import { DotMatrixLoader } from "./dot-matrix-loader"
 import { copyTextToClipboard } from "@vantaloom/ui/lib/clipboard"
 import { cn } from "@vantaloom/ui/lib/utils"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
@@ -157,7 +157,7 @@ function ConversationStatusTail({
         variant={loaderVariant}
         tone={isError ? "destructive" : "muted"}
         animated={!isFailed}
-        // 终态：静止的点阵只点亮两条对角线，拼成一个 ×（@vantaloom/ui/styles/components.css）。
+        // 终态：静止的点阵只点亮两条对角线，拼成一个 ×（styles/dot-matrix-loader.css）。
         data-glyph={isFailed ? "x" : undefined}
         className="shrink-0"
         style={ONE_EM_GRID}

@@ -8,7 +8,7 @@ import { STAGE_VIEWS, type StageViewEntry } from "@vantaloom/plugin-sdk/plugins/
 import { NewConversationButton } from "../../../builtin.conversations/ui/modules/conversation-list/api"
 import { CONVERSATION_LIST_SLOTS } from "../../../builtin.conversations/ui/modules/conversation-list/extension-points"
 import { registerMessages, t } from "@vantaloom/plugin-sdk/shared/i18n"
-import { AgentsGlyph } from "@vantaloom/plugin-sdk/shared/sidebar-icons"
+import { AgentsGlyph } from "../../../builtin.conversations/ui/modules/conversation-list/api"
 
 import { MESSAGES, NS } from "./i18n"
 import { PRESET_ROUTE_PREFIX, PresetGalleryPage, presetRoute } from "./page"

@@ -4,7 +4,7 @@ import {
   COMPOSER_SEND_KEY_LABELS,
   type ComposerSendKeyMode,
   isComposerSubmitKey,
-} from "@vantaloom/ui/lib/composer-send-key"
+} from "./agent-input-composer/send-key"
 import { cn } from "@vantaloom/ui/lib/utils"
 import { AgentInputCommandMenu } from "./agent-input-composer/command-menu"
 import {

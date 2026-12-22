@@ -4,7 +4,7 @@ import { ArrowUpIcon, CheckIcon, CopyIcon, GitBranchIcon } from "lucide-react"
 import {
   AgentMessageAction,
   AgentMessageActions,
-} from "@vantaloom/ui/components/agent-message"
+} from "./message-actions"
 import {
   ContextMenu,
   ContextMenuContent,

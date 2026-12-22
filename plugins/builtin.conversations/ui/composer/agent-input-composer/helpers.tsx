@@ -3,7 +3,7 @@ import * as React from "react"
 import {
   formatAttachmentBytes,
   readFileAsStrictText,
-} from "@vantaloom/ui/lib/attachment-bytes"
+} from "./attachment-bytes"
 import type {
   AgentInputAttachment,
   AgentInputOption,

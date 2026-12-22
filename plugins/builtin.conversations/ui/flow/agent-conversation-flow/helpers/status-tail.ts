@@ -1,4 +1,4 @@
-import { stripAnsi } from "@vantaloom/ui/lib/ansi"
+import { stripAnsi } from "../ansi"
 
 import { reflectingPhrase } from "./reflection-phase"
 import { retryHTTPStatus } from "../status-tail-text"

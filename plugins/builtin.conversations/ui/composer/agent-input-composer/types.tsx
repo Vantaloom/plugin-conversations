@@ -1,5 +1,5 @@
 import * as React from "react"
-import type { ComposerSendKeyMode } from "@vantaloom/ui/lib/composer-send-key"
+import type { ComposerSendKeyMode } from "./send-key"
 
 type AgentInputOption = {
   id: string

@@ -14,7 +14,7 @@ import { ACP_AGENT_KINDS, type AcpAgentKindEntry, pickAcpAgentKind } from "../..
 import { machineNameOf, useMachines } from "@vantaloom/plugin-sdk/plugins/shell/api"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
-import { AgentsGlyph } from "@vantaloom/plugin-sdk/shared/sidebar-icons"
+import { AgentsGlyph } from "./glyphs"
 
 import { conversationNeedsInput, type SidebarConversation } from "../modules/conversation-list/contract"
 import { NS } from "./i18n"

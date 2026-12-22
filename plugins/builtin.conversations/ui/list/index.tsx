@@ -8,7 +8,7 @@ import { folderTreeDropTarget } from "@vantaloom/plugin-sdk/plugins/drag-drop/ap
 import { DROP_TARGETS } from "@vantaloom/plugin-sdk/plugins/drag-drop/extension-points"
 import { SEARCH_PROVIDERS, type SearchProviderEntry } from "@vantaloom/plugin-sdk/plugins/shell/extension-points"
 import { registerMessages, t } from "@vantaloom/plugin-sdk/shared/i18n"
-import { RailHomeGlyph, RailProjectFolderGlyph } from "@vantaloom/plugin-sdk/shared/sidebar-icons"
+import { RailHomeGlyph, RailProjectFolderGlyph } from "./glyphs"
 
 import { ConversationRow } from "./conversation-row"
 import { ConversationsInnerPanel } from "./conversations-panel"
