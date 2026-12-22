@@ -18,6 +18,8 @@ export interface AcpAgentPluginInit extends Omit<AcpAgentKindEntry, "id"> {
   id?: string
   description: string
   defaultEnabled?: boolean
+  /** 用户还没动过钉住时，设置页默认就在「设置」左栏里。 */
+  pinnedByDefault?: boolean
 }
 
 // 为独立智能体前端插件（plugins/acp-<name>/index.tsx）提供统一的登记积木：
@@ -25,7 +27,7 @@ export interface AcpAgentPluginInit extends Omit<AcpAgentKindEntry, "id"> {
 //   2. 往「定制与扩展」与钉入后的「系统设置 → 智能体」挂载该智能体的专属设置页。
 export function registerAcpAgentKindAndSettings(
   ctx: Context,
-  entry: Omit<AcpAgentKindEntry, "id"> & { id?: string }
+  { pinnedByDefault, ...entry }: Omit<AcpAgentKindEntry, "id"> & Pick<AcpAgentPluginInit, "id" | "pinnedByDefault">
 ): void {
   const IconComp: React.ComponentType<{ className?: string }> =
     entry.brandIcon ?? getAcpRuntimeIconComponent(entry.runtimeId)
@@ -58,6 +60,7 @@ export function registerAcpAgentKindAndSettings(
     ...adapterPageSpec,
     group: SETTINGS_PAGE_GROUPS.agent,
     requiresPin: true,
+    pinnedByDefault,
   })
 }
 
