@@ -1,7 +1,7 @@
 // 会话数据服务的契约（Cordis 服务 `conversations`）。
 //
 // 界面插件只认这份契约：`ctx.conversations` / `useConversation(id)`。
-// - 会话数据 连接微内核 `ConversationsService`，提供轮骨架分页、定长 `rounds.idx` 时间轴、
+// - 数据经 `ConversationsService` 取，提供轮骨架分页、定长 `rounds.idx` 时间轴、
 //   按需组展开、Packfile 大输出按段读取、多机合并会话目录与产物真源。
 
 import type { AgentConversationFlowEvent, ShellOutputReader } from "../conversation-flow/api"

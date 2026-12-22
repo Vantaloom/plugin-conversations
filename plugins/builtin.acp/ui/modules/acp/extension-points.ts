@@ -37,7 +37,7 @@ export interface AcpAgentKindEntry {
   defaultName: string
   /** 在设置页与列表中的排序权重。 */
   order: number
-  /** 是否为随内核同源分发的内置引擎（无需外部二进制路径、启动别名或官方订阅轨道）。 */
+  /** 智能体就是插件自己：不用另外安装程序，也没有启动别名和官方订阅。 */
   isBuiltinEngine?: boolean
   /** 智能体自身的正版品牌图标组件。 */
   brandIcon?: React.ComponentType<{ className?: string }>
