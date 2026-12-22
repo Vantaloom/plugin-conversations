@@ -1,13 +1,23 @@
 import * as React from "react"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
+import anim1 from "./art/093932c5-anim.webp"
+import still1 from "./art/093932c5-still.png"
+import anim2 from "./art/2bc1aa46-anim.webp"
+import still2 from "./art/2bc1aa46-still.png"
+import anim3 from "./art/70b819f8-anim.webp"
+import still3 from "./art/70b819f8-still.png"
+import anim4 from "./art/70d3fbeb-anim.webp"
+import still4 from "./art/70d3fbeb-still.png"
+import anim5 from "./art/7afe73d9-anim.webp"
+import still5 from "./art/7afe73d9-still.png"
+import anim6 from "./art/84f96115-anim.webp"
+import still6 from "./art/84f96115-still.png"
 import { NS } from "./i18n"
 
 // 桌宠：站在输入框右上角。每次打开随机挑一只；工作时循环动，空闲时定格，
-// 点击再单独动一遍。素材是抠掉背景、裁到实际底边（脚）的 still PNG + anim APNG，
-// 由 refer/123 的 gif 经 scripts 处理后落在 public/mascots（见 manifest.json）。
+// 点击再单独动一遍。素材在 art/：抠掉背景、裁到实际底边（脚），定格的 PNG 和会动的 WebP 各一张。
 type Mascot = {
-  id: string
   still: string
   anim: string
   w: number
@@ -17,14 +27,13 @@ type Mascot = {
   scale?: number
 }
 
-// 与 public/mascots/manifest.json 保持一致（静态内联，避免运行时 fetch）。
 const MASCOTS: Mascot[] = [
-  { id: "093932c5", still: "093932c5-still.png", anim: "093932c5-anim.webp", w: 323, h: 364, durationMs: 9270 },
-  { id: "2bc1aa46", still: "2bc1aa46-still.png", anim: "2bc1aa46-anim.webp", w: 391, h: 437, durationMs: 5000 },
-  { id: "70b819f8", still: "70b819f8-still.png", anim: "70b819f8-anim.webp", w: 258, h: 174, durationMs: 2410, scale: 0.6 },
-  { id: "70d3fbeb", still: "70d3fbeb-still.png", anim: "70d3fbeb-anim.webp", w: 409, h: 294, durationMs: 2810 },
-  { id: "7afe73d9", still: "7afe73d9-still.png", anim: "7afe73d9-anim.webp", w: 480, h: 285, durationMs: 5670 },
-  { id: "84f96115", still: "84f96115-still.png", anim: "84f96115-anim.webp", w: 285, h: 315, durationMs: 6990 },
+  { still: still1, anim: anim1, w: 323, h: 364, durationMs: 9270 },
+  { still: still2, anim: anim2, w: 391, h: 437, durationMs: 5000 },
+  { still: still3, anim: anim3, w: 258, h: 174, durationMs: 2410, scale: 0.6 },
+  { still: still4, anim: anim4, w: 409, h: 294, durationMs: 2810 },
+  { still: still5, anim: anim5, w: 480, h: 285, durationMs: 5670 },
+  { still: still6, anim: anim6, w: 285, h: 315, durationMs: 6990 },
 ]
 
 // 视觉大小归一化：以狐狸的大小为准，所有桌宠站同一高度；对特别宽的身形限制最大
@@ -108,7 +117,7 @@ export function ComposerMascot({
       >
         <img
           key={animating ? `anim-${playToken}` : "still"}
-          src={`/mascots/${animating ? mascot.anim : mascot.still}`}
+          src={animating ? mascot.anim : mascot.still}
           width={width}
           height={height}
           alt=""
