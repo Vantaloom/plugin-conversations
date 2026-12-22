@@ -16,7 +16,6 @@ import { MESSAGES, NS } from "./i18n"
 
 export interface AcpAgentPluginInit extends Omit<AcpAgentKindEntry, "id"> {
   id?: string
-  description: string
   defaultEnabled?: boolean
   /** 用户还没动过钉住时，设置页默认就在「设置」左栏里。 */
   pinnedByDefault?: boolean
@@ -85,7 +84,6 @@ export function createAcpAgentPlugin(init: AcpAgentPluginInit): PluginDescriptor
     name: `ACP · ${init.defaultName}`,
     summary: zhSummary,
     icon: IconComp,
-    description: init.description,
     category: "builtin",
     defaultEnabled: init.defaultEnabled ?? true,
     inject: ["ui", "agentRuntimes"],
