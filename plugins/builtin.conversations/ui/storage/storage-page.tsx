@@ -249,6 +249,7 @@ export function StoragePage({ client: _rootClient }: { client?: StorageClient })
       </SettingsCard>
 
       <SettingsCard
+        title={_t("section.usage")}
         action={
           <>
             <Button type="button" size="sm" variant="outline" disabled={!snap || snap.scanning} onClick={() => void load(true)}>
