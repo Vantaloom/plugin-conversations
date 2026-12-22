@@ -72,7 +72,8 @@ export class ConversationWatcher {
   /**
    * 对齐 `"local"` 与所有在线远端机器的 `watchConversations` 流：
    * - 新上线的远端机器：启动订阅流并立即触发一次 `refreshNodeDirectory` + `refreshArtifacts` 对齐离线期间增量；
-   * - 离线的远端机器：只关闭该机器的订阅流，DirectoryStore 中保留其最后已知记录（防 Inbox 静音状态丢失）。
+   * - 离线的远端机器：只关闭该机器的订阅流，DirectoryStore 中保留其最后已知记录（防 Inbox 静音状态丢失）；
+   * - 不在了的机器：连同它的会话一起去掉。
    */
   syncNodes(reconcileNewRemotes: boolean): void {
     if (!this.env.isLiveV3()) {
@@ -91,6 +92,7 @@ export class ConversationWatcher {
         this.streams.delete(nodeId)
       }
     }
+    this.dirStore.forgetGoneMachines()
 
     for (const nodeId of desired) {
       if (!this.streams.has(nodeId)) {

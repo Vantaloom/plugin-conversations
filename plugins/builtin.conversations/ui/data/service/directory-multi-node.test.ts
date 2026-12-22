@@ -28,6 +28,7 @@ function deferred<T>() {
 test("DirectoryStore fans out across online nodes, marks local ready without waiting on slow peers, retains offline records, and reconciles on reconnect", async () => {
   const canonicalSelf = "node-self-01"
   let onlineRemotes = ["node-peer-a", "node-peer-b"]
+  const goneMachines = new Set<string>()
   const convStates = new Map<string, LiveConvState>()
   const slowPeerB = deferred<{ items: ReturnType<typeof create<typeof ConversationItemSchema>>[]; folders: never[]; tags: never[] }>()
   let peerAFail = false
@@ -66,6 +67,7 @@ test("DirectoryStore fans out across online nodes, marks local ready without wai
     connectionLoadPhase: () => "loading" as const,
     normalizeNodeId,
     onlineRemoteNodeIds: () => onlineRemotes,
+    machineGone: (nodeId: string) => goneMachines.has(nodeId),
     rpc: () => ({
       listConversations: async (_req: unknown, opts?: { headers?: Record<string, string> }) => {
         const target = opts?.headers?.["X-Vantaloom-Node-Id"] ?? "local"
@@ -215,6 +217,15 @@ test("DirectoryStore fans out across online nodes, marks local ready without wai
 
   const sideState = roundStore.ensureState("side:c-peer-a1")
   assert.equal(sideState.record.machine, "node-peer-a", "side:<parentId> inherits parent conversation machine")
+
+  // 解除配对：那台机器的会话去掉，别的留着；重新配对后再列出来
+  goneMachines.add("node-peer-a")
+  dirStore.forgetGoneMachines()
+  assert.deepEqual(dirStore.list().map((r) => r.id).sort(), ["c-deep-remote", "c-local-1", "c-peer-b1"])
+  assert.equal(convStates.has("c-peer-a1"), false)
+  goneMachines.clear()
+  await dirStore.refreshNodeDirectory("node-peer-a", { applyFoldersAndTags: false })
+  assert.ok(dirStore.getById("c-peer-a1"))
 })
 
 test("H-07: DirectoryStore preserves live watchConversations upserts and removals that arrive while listConversations is in flight", async () => {

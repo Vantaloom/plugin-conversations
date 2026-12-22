@@ -230,6 +230,18 @@ export class DirectoryStore {
     this.rebuildDirSnapshot()
   }
 
+  /** 忘掉不在了的机器：它列过来的会话从列表里去掉，连同打开着的。 */
+  forgetGoneMachines(): void {
+    const gone = [...this.completedRefreshStartSeqByNode.keys()].filter((node) => node !== "local" && this.env.machineGone?.(node))
+    if (gone.length === 0) return
+    for (const node of gone) this.completedRefreshStartSeqByNode.delete(node)
+    for (const rec of this.dirItems.filter((c) => gone.includes(this.ownerNodeOf(c)))) {
+      this.removeDirRecord(rec.id)
+      this.convStates.delete(rec.id)
+    }
+    this.env.emitAll()
+  }
+
   syncRuntimeFlagsFromProto(item: ConversationItem, sourceNodeId = "local"): void {
     const mapped = this.mapItem(item, sourceNodeId)
     const prev = this.dirById.get(item.id)

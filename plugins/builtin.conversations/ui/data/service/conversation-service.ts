@@ -77,6 +77,7 @@ export class LiveConversationService extends Service implements ConversationServ
       harnessRpc: () => this.ctx.backend.transport.client(HarnessService),
       normalizeNodeId: (nodeId) => this.ctx.backend.normalizeNodeId(nodeId),
       onlineRemoteNodeIds: () => this.ctx.machines.onlineRemoteNodeIds(),
+      machineGone: (nodeId) => this.ctx.machines.gone(nodeId),
       emitAll: () => this.emitAll(),
       invalidateConv: (st) => this.invalidateConv(st),
       notifyError: (message) => {

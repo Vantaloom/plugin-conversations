@@ -84,6 +84,8 @@ export interface ConversationServiceEnv {
   harnessRpc(): ReturnType<typeof clientOfHarness>
   normalizeNodeId?(nodeId?: string): string
   onlineRemoteNodeIds?(): readonly string[]
+  /** 这台机器真的不在了（解除了配对、来源停用），不是离线。 */
+  machineGone?(nodeId: string): boolean
   emitAll(): void
   invalidateConv(st: LiveConvState): void
   notifyError(message: string): void
