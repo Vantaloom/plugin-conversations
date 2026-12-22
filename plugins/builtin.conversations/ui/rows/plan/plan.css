@@ -1,0 +1,50 @@
+/* 计划行里的「◯ 步骤 x/y」：普通字重、跟着这一行的颜色走（不当成动词加粗变淡）。 */
+.vtl-agent-event-read-line .vtl-plan-steps-badge,
+.vtl-agent-event-read-line .vtl-plan-steps-badge span {
+  margin-right: 0;
+  color: inherit;
+  font-weight: inherit;
+}
+
+.vtl-agent-event-read-line .vtl-plan-steps-badge {
+  margin-left: 6px;
+}
+
+/* 目标行（L81）的「◯ 进行中」：排版同上，颜色跟着目标的状态（goal-ring-model.ts）。选择器叠写类名是为了压过
+   「工作了」组里 .vtl-agent-event-read-line span { color: inherit } 那条规则（rows.css）。 */
+.vtl-agent-event-read-line span.vtl-goal-badge.vtl-goal-badge.vtl-goal-badge {
+  margin-left: 6px;
+  margin-right: 0;
+  font-weight: inherit;
+}
+
+.vtl-agent-event-read-line span.vtl-goal-badge.vtl-goal-badge.vtl-goal-badge[data-tone="info"] {
+  color: var(--info-ink);
+}
+
+.vtl-agent-event-read-line span.vtl-goal-badge.vtl-goal-badge.vtl-goal-badge[data-tone="warning"] {
+  color: var(--warning-ink);
+}
+
+.vtl-agent-event-read-line span.vtl-goal-badge.vtl-goal-badge.vtl-goal-badge[data-tone="success"] {
+  color: var(--success-ink);
+}
+
+.vtl-agent-event-read-line span.vtl-goal-badge.vtl-goal-badge.vtl-goal-badge[data-tone="muted"] {
+  color: var(--muted-foreground);
+}
+
+/* 进行中的目标：圆环呼吸（循环的环境动效，规范 §6 不受四档时长约束；减少动态效果时被全局压掉，状态仍有字）。 */
+.vtl-goal-ring-breathe {
+  animation: vtl-goal-ring-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes vtl-goal-ring-breathe {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}

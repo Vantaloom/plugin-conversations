@@ -1,0 +1,62 @@
+{
+  "id": "builtin.acp",
+  "name": "智能体宿主",
+  "summary": "运行和管理各个智能体",
+  "description": "运行各个智能体，管理它们的连接方式、模型和启动参数，还有子代理和后台命令。智能体本身是单独的插件。",
+  "hasSettings": true,
+  "locked": false,
+  "defaultEnabled": true,
+  "program": "conversations",
+  "grants": [
+    "tool-approval",
+    "conversation-rollback"
+  ],
+  "wakeOnBoot": true,
+  "companions": [
+    {
+      "name": "vtl",
+      "source": "../../vtl"
+    }
+  ],
+  "inject": [
+    "harness",
+    "conversations"
+  ],
+  "routes": [
+    "/vantaloom.plugins.acp_host.v1.AcpHostService/"
+  ],
+  "provides": [
+    "agentRuntimes",
+    "acp-host",
+    "harness.capability.acp-host",
+    "storage.usage.acp-host",
+    "resources.processes.acp-host"
+  ],
+  "optionalInject": [
+    "agent.context-guardian",
+    "agent.turn-context.context-guardian",
+    "network.proxy",
+    "session.files",
+    "session.file-history",
+    "jev",
+    "workspaceFiles",
+    "terminalSessions",
+    "agent.mcp",
+    "agent.skills",
+    "agent.turn-context.skills",
+    "agent.turn-context.memory",
+    "agent.turn-context.project",
+    "agent.turn-context.task-mode",
+    "agent.turn-context.browser",
+    "model-gateway",
+    "auto-approval",
+    "task-mode",
+    "projects",
+    "loomnet",
+    "acp-host"
+  ],
+  "frontend": {
+    "entry": "web/index.mjs",
+    "css": "web/style.css"
+  }
+}

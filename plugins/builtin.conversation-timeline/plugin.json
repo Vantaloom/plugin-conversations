@@ -1,0 +1,12 @@
+{
+  "id": "builtin.conversation-timeline",
+  "name": "时间轴",
+  "summary": "对话右侧的轮次时间轴",
+  "description": "对话右侧的时间轴，点一下跳到那一轮。",
+  "locked": false,
+  "defaultEnabled": true,
+  "frontend": {
+    "entry": "web/index.mjs",
+    "css": "web/style.css"
+  }
+}

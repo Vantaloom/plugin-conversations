@@ -1,0 +1,38 @@
+export const NS = "agent-questions"
+
+export const MESSAGES = {
+  zh: {
+    "action.submit": "提交",
+    "action.skip": "跳过",
+    "hint.multi": "可多选",
+    "custom.other": "其他答案…",
+    "custom.answer": "你的回答…",
+    "row.verb": "提问",
+    "row.count": "{count} 个问题",
+    "row.noAnswer": "（没有回答）",
+    "row.answerSeparator": "：",
+    "status.pending": "等你回答",
+    "status.answered": "已回答",
+    "status.skipped": "跳过了",
+    "status.expired": "你不在，已作废",
+    "status.cancelled": "已取消",
+    "inbox.status": "等待回答",
+  },
+  en: {
+    "action.submit": "Submit",
+    "action.skip": "Skip",
+    "hint.multi": "Pick any",
+    "custom.other": "Other answer…",
+    "custom.answer": "Your answer…",
+    "row.verb": "Asked",
+    "row.count": "{count} questions",
+    "row.noAnswer": "(no answer)",
+    "row.answerSeparator": ": ",
+    "status.pending": "waiting for you",
+    "status.answered": "answered",
+    "status.skipped": "skipped",
+    "status.expired": "you were away, dropped",
+    "status.cancelled": "cancelled",
+    "inbox.status": "Waiting for an answer",
+  },
+} as const

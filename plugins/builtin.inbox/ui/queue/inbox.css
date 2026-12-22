@@ -1,0 +1,10 @@
+/* 收件箱里还没交出去的消息：和用户消息同一个气泡，淡一点；条件发送的加虚线框。 */
+.vtl-inbox-pending,
+.vtl-inbox-pending-chips {
+  opacity: 0.72;
+}
+
+.vtl-inbox-scheduled .vtl-inbox-pending {
+  outline: 1px dashed var(--border);
+  outline-offset: 2px;
+}

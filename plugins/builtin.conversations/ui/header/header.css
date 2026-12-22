@@ -1,0 +1,61 @@
+/* 对话顶栏（core.conversation-header）。从 app/conversation.css 按原顺序切出来。 */
+
+/* ── 对话顶栏（plugins/conversation-header/）──────────────────────────────────────────
+   标题是个按钮：单击就地改名。平时就是标题文字，悬停 / 改名时垫一块浅灰圆角底（参考图）；左右各 6px 内边距，
+   顶栏左内边距 10px，所以标题文字仍从 16px 起。 */
+.vtl-conv-title {
+  min-width: 0;
+  max-width: 100%;
+  height: 28px;
+  overflow: hidden;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 28px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.vtl-conv-title:hover,
+.vtl-conv-title[data-open] {
+  background: var(--muted);
+}
+
+.vtl-conv-title:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ring) 40%, transparent);
+}
+
+/* 「…」菜单最底下这个会话的几项统计：和菜单分组标签同一种小字（12px、18px 一行），名字灰、数值正文色；
+   左右内边距与菜单条目对齐，上面一条和分隔线一样的细线。 */
+.vtl-session-stats {
+  display: grid;
+  margin: 4px 8px 2px;
+  padding: 6px 2px 2px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.vtl-session-stats > div {
+  display: flex;
+  gap: 4px;
+}
+
+.vtl-session-stats dt {
+  color: var(--muted-foreground);
+}
+
+.vtl-session-stats dt::after {
+  content: "：";
+}
+
+.vtl-session-stats dd {
+  margin: 0;
+  color: var(--foreground);
+}

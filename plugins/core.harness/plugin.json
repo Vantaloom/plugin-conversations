@@ -1,0 +1,26 @@
+{
+  "id": "core.harness",
+  "name": "工具总线",
+  "summary": "把各插件的工具交给智能体",
+  "description": "收集各插件提供的工具，按智能体的设置交给它们使用，并处理调用前的确认。",
+  "locked": true,
+  "defaultEnabled": true,
+  "program": "conversations",
+  "grants": [
+    "tool-approval"
+  ],
+  "routes": [
+    "/vantaloom.harness.v1.HarnessService/"
+  ],
+  "provides": [
+    "harness"
+  ],
+  "optionalInject": [
+    "conversations",
+    "auto-approval",
+    "downloads.manager",
+    "harness",
+    "loomnet",
+    "workspaceFiles"
+  ]
+}

@@ -1,0 +1,1105 @@
+/* 对话流的行：prompt token、工具结果、消息头、最新一句话、来信、定位点、自己说的话、工具行、渐隐、命令卡片、「工作了」组（core.conversation-flow）。从 app/conversation.css 按原顺序切出来。 */
+
+.vtl-prompt-token {
+  --vtl-token-ink: var(--info-ink);
+  display: inline;
+  margin: 0 0.16em;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px dashed currentColor;
+  border-bottom-color: color-mix(in srgb, var(--vtl-token-ink) 55%, transparent);
+  background: none;
+  color: var(--vtl-token-ink);
+  font: inherit;
+  overflow-wrap: anywhere;
+  -webkit-text-stroke: 0 currentColor;
+  transition: -webkit-text-stroke-width var(--motion-duration-quick) ease;
+  cursor: default;
+}
+
+.vtl-prompt-token[data-tone="command"] {
+  --vtl-token-ink: var(--success-ink);
+}
+
+.vtl-prompt-token[data-tone="deliverable"] {
+  --vtl-token-ink: var(--deliverable-ink);
+}
+
+.vtl-prompt-token[data-interactive] {
+  cursor: pointer;
+}
+
+.vtl-prompt-token[data-interactive]:hover,
+.vtl-prompt-token[data-interactive][data-state="open"] {
+  -webkit-text-stroke-width: 0.035em;
+}
+
+.vtl-prompt-token[data-interactive]:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--vtl-token-ink) 45%, transparent);
+  outline-offset: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.vtl-prompt-token[data-selected] {
+  background: var(--selection);
+  box-shadow:
+    -0.16em 0 0 var(--selection),
+    0.16em 0 0 var(--selection);
+}
+
+.vtl-prompt-token-mark {
+  margin-right: 0.08em;
+}
+
+.vtl-prompt-token-icon {
+  display: inline-block;
+  width: 0.92em;
+  height: 0.92em;
+  margin-right: 0.14em;
+  vertical-align: -0.12em;
+  stroke-width: 2.25;
+}
+
+.vtl-agent-tool-result {
+  display: grid;
+  gap: 0;
+  max-height: calc(26px * 6);
+  margin: 2px 0 3px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.vtl-agent-tool-row {
+  display: grid;
+  grid-template-columns:
+    calc(var(--tool-tree-indent, 0px) + 14px) minmax(0, 1fr)
+    auto;
+  align-items: baseline;
+  justify-content: start;
+  column-gap: 5px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 26px;
+  margin: 0;
+  padding: 1px 8px 1px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.vtl-agent-tool-result:not([data-kind="tree"]) .vtl-agent-tool-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding-left: 0;
+}
+
+.vtl-agent-tool-result:not([data-kind="tree"]) .vtl-agent-tool-row-tree {
+  display: none;
+}
+
+button.vtl-agent-tool-row {
+  cursor: pointer;
+}
+
+button.vtl-agent-tool-row:hover .vtl-agent-tool-row-label {
+  color: color-mix(in srgb, var(--foreground) 94%, transparent);
+}
+
+.vtl-agent-tool-row-tree {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: stretch;
+  min-height: 26px;
+  color: color-mix(in srgb, var(--foreground) 28%, transparent);
+  line-height: 1;
+  user-select: none;
+}
+
+.vtl-agent-tool-row-tree-ancestor,
+.vtl-agent-tool-row-tree-elbow {
+  position: relative;
+  width: 13px;
+  min-width: 13px;
+}
+
+.vtl-agent-tool-row-tree-ancestor[data-active="true"]::before,
+.vtl-agent-tool-row-tree-elbow::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: 6px;
+  width: 1px;
+  background: color-mix(in srgb, currentColor 72%, transparent);
+}
+
+.vtl-agent-tool-row-tree-elbow[data-last="true"]::before {
+  bottom: 50%;
+}
+
+.vtl-agent-tool-row-tree-elbow::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 6px;
+  width: 8px;
+  height: 1px;
+  background: color-mix(in srgb, currentColor 72%, transparent);
+}
+
+.vtl-agent-tool-row-icon {
+  width: 14px;
+  min-width: 14px;
+  color: color-mix(in srgb, var(--foreground) 34%, transparent);
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+  transform: translateY(6px);
+}
+
+.vtl-agent-tool-row-label {
+  min-width: 0;
+  overflow: hidden;
+  /* 展开明细的主体比折叠主行淡一级，不与回复正文抢视觉。 */
+  color: color-mix(in srgb, var(--foreground) 62%, transparent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 行尾的计时 / 附注（<em>）：工具行与其他用同一个行按钮的行（压缩上下文的「12s」等）一个样子，不是斜体。 */
+:is(.vtl-agent-tool-row, [data-flow-line]) em {
+  color: color-mix(in srgb, var(--foreground) 42%, transparent);
+  font-size: 12px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+/* 动作行、思考行里的附注同样不斜（颜色字号各行自己定）。 */
+:is(.vtl-agent-action-line, .vtl-agent-thought-line) em {
+  font-style: normal;
+}
+
+.vtl-agent-tool-row[data-kind="hint"] {
+  grid-template-columns: minmax(0, 1fr);
+  padding-left: 0;
+  color: color-mix(in srgb, var(--foreground) 42%, transparent);
+  white-space: normal;
+}
+
+.vtl-agent-tool-row[data-kind="hint"] .vtl-agent-tool-row-tree,
+.vtl-agent-tool-row[data-kind="hint"] em {
+  display: none;
+}
+
+.vtl-agent-tool-row[data-kind="hint"] .vtl-agent-tool-row-label {
+  white-space: normal;
+}
+
+.vtl-agent-tool-result[data-kind="shell"] {
+  max-height: none;
+  overflow: visible;
+}
+
+/* ── 回复的消息头（identity.ts；2026-12-01 照 Devin 的消息头，1.5 倍截图换算）────────────────────────
+   宿主给了身份时，每行左边让出 44px 留白（头像 28 + 间距 16），正文、工具行、「工作了」组都对齐在留白右边
+   的同一条文字列上；回复的头像挂在留白里，顶边比名字行低 2px。名字行 20px 高：会话名 14px 半粗、带一点
+   头像的色相（好和正文区分），后面灰色时间（悬停看模型）。名字行到正文 4px。悬停整条回复，右上角出操作条：
+   高 29、圆角 8、按钮 25×23、图标 14，与名字行垂直居中。 */
+[data-flow-content][data-flow-gutter] > [data-index] {
+  padding-left: 44px;
+}
+
+.vtl-agent-event-row.vtl-msg {
+  position: relative;
+}
+
+.vtl-msg-avatar {
+  position: absolute;
+  top: 5px;
+  left: -44px;
+}
+
+.vtl-msg-avatar > svg {
+  width: 28px;
+  height: 28px;
+}
+
+.vtl-msg-head {
+  display: flex;
+  min-width: 0;
+  height: 20px;
+  align-items: baseline;
+  gap: 8px;
+  line-height: 20px;
+}
+
+.vtl-msg-name {
+  min-width: 0;
+  overflow: hidden;
+  color: oklch(0.47 0.11 var(--h));
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dark .vtl-msg-name {
+  color: oklch(0.85 0.08 var(--h));
+}
+
+.vtl-msg-time {
+  flex: none;
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vtl-msg .vtl-msg-text > .vtl-agent-markdown:first-child {
+  margin-top: 4px;
+}
+
+/* ── 正在跑的那一轮底下那块「最新一句话」──────────────────────────────────────────────
+   还没开口：头像放等待动画（avatar.css），名字下移 6px 与 28px 头像垂直居中（头像中心 19 = 行 3 + 名字行中心 10 + 6）；
+   一有字名字上移回去。说下一句时上一句往上淡出（150），新的一句从下面淡入（250）。 */
+.vtl-msg[data-live-wait] {
+  min-height: 40px;
+}
+
+.vtl-msg-head {
+  transition: translate var(--motion-duration-enter) var(--motion-ease-smooth-out);
+}
+
+.vtl-msg[data-live-wait] .vtl-msg-head {
+  translate: 0 6px;
+}
+
+.vtl-msg-body {
+  position: relative;
+}
+
+.vtl-msg-enter {
+  animation: vtl-msg-in var(--motion-duration-enter) var(--motion-ease-smooth-out) both;
+}
+
+.vtl-msg-leaving {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  pointer-events: none;
+  animation: vtl-msg-out var(--motion-duration-quick) var(--motion-ease-smooth-out) both;
+}
+
+@keyframes vtl-msg-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+@keyframes vtl-msg-out {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+/* ── 别的会话发来的信（rows/mail-line.tsx）──────────────────────────────────────────────────
+   一行「来自 某某 的消息」：名字带对方头像的色相（和回复名字同一套深浅取色）；点开的正文和思考一样限高
+   （5 行 × 22.4px）、上下有内容就渐隐、框里滚，里面是完整的 Markdown（代码块、表格照常）。 */
+.vtl-mail-line .vtl-mail-from {
+  margin: 0 4px;
+  color: oklch(0.5 0.11 var(--h));
+  font-style: normal;
+}
+
+.dark .vtl-mail-line .vtl-mail-from {
+  color: oklch(0.82 0.09 var(--h));
+}
+
+.vtl-agent-round-content .vtl-mail-line span {
+  margin-right: 0;
+}
+
+.vtl-mail-body,
+.vtl-agent-round-content .vtl-agent-thought-scroll.vtl-mail-body {
+  /* 组里思考框是 5 × 18px；来信是正常行高的 Markdown，同样 5 行就是 5 × 22.4px。 */
+  max-height: calc(14px * 1.6 * 5);
+  margin: 2px 0 4px;
+}
+
+.vtl-mail-body > .vtl-agent-markdown {
+  margin: 0;
+}
+
+/* 组下面那块消息的头像右上角：这一轮收到的来信数（红底白字，一圈底色把它和头像隔开）。 */
+.vtl-msg-avatar .vtl-msg-badge {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  display: grid;
+  min-width: 16px;
+  height: 16px;
+  place-items: center;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--destructive);
+  box-shadow: 0 0 0 2px var(--background);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 「工作了」组里的中间汇报：竖线上的小头像定位点（groups.tsx 统一画在左边一列）。
+   这一列贴着组内容的左内边距（-24px），16px 宽正好居中在竖线上；每个点 position: sticky，滚出上边的停在顶上、
+   滚出下边的停在底下（top / bottom 由组按序号给）。一圈底色挖断竖线；点了滚到那句话。 */
+.vtl-agent-event-row.vtl-msg-in-round {
+  position: relative;
+}
+
+.vtl-agent-round-rows {
+  position: relative;
+}
+
+.vtl-agent-round-markers {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -24px;
+  z-index: 1;
+  display: flex;
+  width: 16px;
+  flex-direction: column;
+  pointer-events: none;
+}
+
+.vtl-msg-marker {
+  position: sticky;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--background);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.vtl-msg-marker:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--foreground) 30%, transparent);
+  outline-offset: 1px;
+}
+
+.vtl-msg-marker > svg {
+  width: 12px;
+  height: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtl-msg-enter,
+  .vtl-msg-leaving {
+    animation: none;
+  }
+
+  .vtl-msg-head {
+    transition: none;
+  }
+}
+
+.vtl-msg-actions {
+  position: absolute;
+  /* 行自带 3px 上内边距：名字行中心在 13px，工具条 29 高 → 顶在 -1.5px，两者垂直居中对齐。 */
+  top: -1.5px;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--background));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-quick) var(--motion-ease-smooth-out);
+}
+
+.vtl-msg:hover > .vtl-msg-actions,
+.vtl-msg:focus-within > .vtl-msg-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 自己说的话：气泡左边的回退 / 复制（按钮和回复右上角那条里的一样），**外面不套边框、不垫底色**（用户定），
+   只有按钮自己悬停时的底色。不浮起来——占位在气泡左边。顶边下移 8.5px：气泡第一行字的中心在气泡顶下约 21px
+   （外边距 3 + 内边距 9 + 半行 9），23px 高的按钮居中对上（实测 8.5px 正好）。 */
+.vtl-user-actions {
+  display: flex;
+  flex: none;
+  margin-top: 8.5px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-quick) var(--motion-ease-smooth-out);
+}
+
+/* 气泡下面原来有一排「…」操作（24px 高）；它挪到气泡左边以后补回这 24px，消息之间的间距不变。 */
+.vtl-agent-event-row[data-kind="user"] {
+  padding-bottom: calc(3px + 24px);
+}
+
+.vtl-agent-event-row:hover .vtl-user-actions,
+.vtl-user-actions:focus-within,
+.vtl-user-actions:has([data-state="open"], [data-holding="true"]) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+:is(.vtl-msg-actions, .vtl-user-actions) button {
+  display: grid;
+  width: 25px;
+  height: 23px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+  cursor: pointer;
+}
+
+:is(.vtl-msg-actions, .vtl-user-actions) button[data-disabled] {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+:is(.vtl-msg-actions, .vtl-user-actions) button:not([data-disabled]):hover,
+:is(.vtl-msg-actions, .vtl-user-actions) button:not([data-disabled]):focus-visible,
+.vtl-user-actions button[data-state="open"] {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+  outline: none;
+}
+
+.vtl-user-actions button[data-holding="true"],
+.vtl-user-actions button[data-holding="true"]:hover {
+  color: var(--destructive);
+}
+
+:is(.vtl-msg-actions, .vtl-user-actions) svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ── 工具行（flow-line.tsx）：能下拉的尾巴带箭头，能点的悬停整行加深到正文色 ───────────────────
+   文字包在 .vtl-agent-line-main 里收缩、省略号截在箭头前面，箭头永远看得见。参考图：悬停后的行字
+   就是正文色（1.5 倍截图实测与正文同为 25/252）。悬停不做过渡（用户：要跟手、不要粘滞感）。 */
+[data-flow-line] {
+  display: flex;
+  align-items: center;
+}
+
+[data-flow-line] > .vtl-agent-line-main {
+  margin-right: 0;
+}
+
+/* 读取 / 搜索 / 探索 / 编辑行：动词、计时、+N −M 不动，中间那段放不下时渐隐。 */
+.vtl-agent-link-line {
+  display: flex;
+  align-items: center;
+}
+
+.vtl-agent-link-line > :not(.vtl-fade-text) {
+  flex: none;
+}
+
+/* ── 放不下时渐隐（fade-text.tsx）：只在真的溢出时加；哪一头由工具决定（命令看开头、路径看结尾）── */
+.vtl-fade-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+:is(.vtl-agent-event-read-line, .vtl-agent-thought-line, .vtl-agent-action-line, .vtl-agent-round-head) :is(.vtl-fade-text, .vtl-fade-text-inner) {
+  margin-right: 0;
+  color: inherit;
+  font-weight: inherit;
+}
+
+.vtl-fade-text[data-fade-side="start"] {
+  direction: rtl;
+  text-align: left;
+}
+
+.vtl-fade-text-inner {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.vtl-fade-text[data-overflowing][data-fade-side="end"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+}
+
+.vtl-fade-text[data-overflowing][data-fade-side="start"] {
+  mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent);
+}
+
+.vtl-agent-line-chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  transition: transform var(--motion-duration-quick) var(--motion-ease-smooth-out);
+}
+
+.vtl-agent-event-read-line[data-line-state="running"] .vtl-agent-line-chevron {
+  color: color-mix(in srgb, var(--foreground) 46%, transparent);
+}
+
+[data-flow-line][data-interactive]:not([data-line-state]):hover,
+.vtl-agent-link-line[data-interactive]:not([data-line-state]):hover {
+  color: var(--foreground);
+}
+
+[data-flow-line][data-interactive]:not([data-line-state]):hover :is(span, em, strong):not(.vtl-shiny-text),
+.vtl-agent-link-line[data-interactive]:not([data-line-state]):hover :is(span, em, strong):not(.vtl-shiny-text),
+.vtl-agent-link-line[data-interactive]:not([data-line-state]):hover .vtl-agent-plain-change-counts {
+  color: inherit;
+}
+
+/* ── 命令卡片（tool-results.tsx 的 ShellToolResultView，2026-12-01 照参考图）─────────────────────
+   参考是 1.5 倍截图，换算后：卡片与行左对齐、圆角约 11px、1px 淡边框，比页面底色亮一档；两节「命令」
+   「输出」各自 8px 10px 内边距，中间一条分隔线；节标题 12px 灰、行高 18px；命令 12px 等宽、行高 18px、
+   着色、可换行；输出 12px 等宽、行高 16px、正文色、保留空白。命令最多 6 行、输出最多 12 行，超出各自
+   滚。右上角两个按钮（复制 / 在侧边打开）悬停卡片才出现，浮在内容上面。 */
+.vtl-cmd-card {
+  position: relative;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--background));
+  overflow: hidden;
+}
+
+.vtl-cmd-section {
+  padding: 8px 10px;
+}
+
+.vtl-cmd-section + .vtl-cmd-section {
+  border-top: 1px solid var(--border);
+}
+
+.vtl-cmd-label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.vtl-cmd-outcome {
+  color: var(--destructive);
+}
+
+.vtl-cmd-command {
+  max-height: calc(18px * 6);
+  margin: 0;
+  overflow-y: auto;
+  color: var(--vtl-sh-plain);
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-ligatures: none;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vtl-cmd-command [data-sh="command"] { color: var(--vtl-sh-command); }
+.vtl-cmd-command [data-sh="operator"] { color: var(--vtl-sh-operator); }
+.vtl-cmd-command [data-sh="flag"],
+.vtl-cmd-command [data-sh="number"],
+.vtl-cmd-command [data-sh="variable"] { color: var(--vtl-sh-flag); }
+.vtl-cmd-command [data-sh="string"],
+.vtl-cmd-command [data-sh="arg"] { color: var(--vtl-sh-arg); }
+.vtl-cmd-command [data-sh="comment"] { color: var(--vtl-sh-comment); font-style: italic; }
+
+.vtl-cmd-card .vtl-shell-output,
+.vtl-cmd-card .vtl-shell-output[data-live="true"] {
+  max-height: calc(16px * 12);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: auto;
+  color: var(--foreground);
+  line-height: 16px;
+}
+
+.vtl-cmd-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+  display: flex;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--background));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-quick) var(--motion-ease-smooth-out);
+}
+
+.vtl-cmd-card:hover .vtl-cmd-actions,
+.vtl-cmd-card:focus-within .vtl-cmd-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.vtl-cmd-actions button {
+  display: grid;
+  width: 26px;
+  height: 23px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+  cursor: pointer;
+}
+
+.vtl-cmd-actions button:hover,
+.vtl-cmd-actions button:focus-visible {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+  outline: none;
+}
+
+.vtl-cmd-actions svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ── 「工作了 Xm Ys」轮折叠组（2026-12-01 照参考图重做；参考是 1.5 倍截图，下面都是换算后的 CSS px）──
+   标题：16px 箭头贴最左（展开朝下、收起朝右），8px 后接文字，整行 26px 高、14px 字、同一种灰。
+   展开：左边 1px 细线从箭头尖下面（15px）画到内容底（比最后一行多 3px）；条目从 24px 起，与标题文字
+   左对齐，一条一行 26px，动词与宾语同色同粗。思考正文 18px 行高、两行高的框、往下渐隐，框里能滚。
+   组底留 14px，加上下一行自己的 9px（行 3 + 正文 6），到最终回复正文正好 23px。 */
+.vtl-agent-event-row.vtl-agent-round {
+  position: relative;
+  padding: 0 0 14px;
+}
+
+.vtl-agent-round::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  bottom: 14px;
+  left: 7.5px;
+  width: 1px;
+  background: var(--border);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-quick) var(--motion-ease-smooth-out);
+}
+
+.vtl-agent-round[data-open="true"]::before {
+  opacity: 1;
+  transition-duration: var(--motion-duration-enter);
+}
+
+.vtl-agent-round-head {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  height: 26px;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+  font-size: 14px;
+  line-height: 26px;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* 单独占一行的「工作中 / 工作了」：和组标题同一种字，不能点。 */
+.vtl-agent-round-status {
+  height: 26px;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+  font-size: 14px;
+  line-height: 26px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vtl-agent-round-head:hover,
+.vtl-agent-round-head:focus-visible {
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  outline: none;
+}
+
+.vtl-agent-round-head svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  transition: transform var(--motion-duration-quick) var(--motion-ease-smooth-out);
+}
+
+.vtl-agent-round[data-open="false"] .vtl-agent-round-head svg {
+  transform: rotate(-90deg);
+}
+
+/* 滚动条一律用全局那套不显眼的（tokens.css：5px、轨道透明、滑块前景 14%）。**别写 scrollbar-width /
+   scrollbar-color**：Chromium 里只要写了其中一个，就改用原生滚动条（带背景轨道），全局样式失效。 */
+.vtl-agent-round-content {
+  /* 整组最多 16 行高（16 × 26px），超出组里自己滚（2026-12-01 用户定）。 */
+  max-height: calc(26px * 16);
+  padding: 0 0 3px 24px;
+  overflow-y: auto;
+}
+
+/* 组里滚动时，上 / 下还有内容的那一头真渐隐（mask：内容本身变透明，不往上贴渐变图——插件换背景时不会露出两块贴图）。
+   第一层让左边 22px（定位点那一列）始终不淡，第二层是上下渐隐；两层默认相加（并集）。 */
+.vtl-agent-round-content[data-clip-top] {
+  mask-image: linear-gradient(to right, #000 22px, transparent 22px),
+    linear-gradient(to bottom, transparent 0, #000 24px);
+}
+
+.vtl-agent-round-content[data-clip-bottom] {
+  mask-image: linear-gradient(to right, #000 22px, transparent 22px),
+    linear-gradient(to top, transparent 0, #000 24px);
+}
+
+.vtl-agent-round-content[data-clip-top][data-clip-bottom] {
+  mask-image: linear-gradient(to right, #000 22px, transparent 22px),
+    linear-gradient(to bottom, transparent 0, #000 24px, #000 calc(100% - 24px), transparent 100%);
+}
+
+.vtl-agent-round-content .vtl-agent-event-row {
+  padding: 0;
+}
+
+.vtl-agent-round-content :is(.vtl-agent-action-line, .vtl-agent-event-read-line, .vtl-agent-thought-line) {
+  /* 钉死 26px：行尾小字号的加减行数（inline-flex、12px）按基线对齐会把行盒撑高 1px。 */
+  height: 26px;
+  padding: 0;
+  line-height: 26px;
+}
+
+.vtl-agent-round-content :is(.vtl-agent-action-line, .vtl-agent-event-read-line, .vtl-agent-thought-line):not([data-line-state]) {
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+}
+
+.vtl-agent-round-content :is(.vtl-agent-action-line:not([data-line-state]) strong, .vtl-agent-event-read-line:not([data-line-state]) span, .vtl-agent-thought-line span):not(.vtl-shiny-text) {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.vtl-agent-round-content .vtl-agent-thought-line span {
+  margin-right: 0;
+}
+
+.vtl-agent-round-content .vtl-agent-thought-line em {
+  margin-left: 4px;
+  color: inherit;
+}
+
+.vtl-agent-round-content .vtl-agent-thought-detail {
+  margin: 0;
+}
+
+.vtl-agent-round-content .vtl-agent-thought-detail .vtl-agent-markdown {
+  margin: 0;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.vtl-agent-round-content .vtl-agent-thought-detail .vtl-agent-markdown :where(p, h3, h4, li, td, th) {
+  line-height: 18px;
+}
+
+.vtl-agent-round-content .vtl-agent-thought-detail .vtl-agent-markdown p {
+  margin: 0;
+}
+
+.vtl-agent-round-content .vtl-agent-thought-scroll {
+  max-height: calc(18px * 5);
+}
+
+.vtl-jump-flash {
+  border-radius: var(--radius-4xl);
+  animation: vtl-jump-flash-fade 1.1s ease-out;
+}
+
+.vtl-shell-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 220px;
+  height: 18px;
+  margin: 0;
+  padding: 0 5px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: border-color var(--motion-duration-quick), background var(--motion-duration-quick);
+}
+
+.vtl-shell-chip:hover {
+  border-color: color-mix(in srgb, var(--foreground) 26%, transparent);
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+}
+
+.vtl-shell-chip-cwd {
+  max-width: 320px;
+  direction: rtl;
+  text-align: left;
+}
+
+.vtl-shell-spacer {
+  flex: 1 1 0;
+  min-width: 4px;
+}
+
+.vtl-shell-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.vtl-shell-badge.shell-ok {
+  background: color-mix(in srgb, oklch(0.72 0.19 142) 16%, transparent);
+  color: oklch(0.72 0.19 142);
+}
+
+.vtl-shell-badge.shell-err {
+  background: color-mix(in srgb, oklch(0.63 0.24 27) 16%, transparent);
+  color: oklch(0.63 0.24 27);
+}
+
+.vtl-shell-badge.shell-run {
+  background: color-mix(in srgb, oklch(0.75 0.15 70) 16%, transparent);
+  color: oklch(0.75 0.15 70);
+}
+
+.vtl-shell-badge.shell-time {
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: color-mix(in srgb, var(--foreground) 52%, transparent);
+  font-weight: 500;
+}
+
+.light .vtl-shell-badge.shell-ok {
+  background: color-mix(in srgb, oklch(0.55 0.19 142) 12%, transparent);
+  color: oklch(0.45 0.16 142);
+}
+
+.light .vtl-shell-badge.shell-err {
+  background: color-mix(in srgb, oklch(0.55 0.24 27) 12%, transparent);
+  color: oklch(0.50 0.20 27);
+}
+
+.light .vtl-shell-badge.shell-run {
+  background: color-mix(in srgb, oklch(0.60 0.15 70) 12%, transparent);
+  color: oklch(0.50 0.14 70);
+}
+
+.vtl-shell-output {
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--foreground) 48%, transparent);
+  /* Monospace + preserved whitespace so terminal output and ASCII/box-drawing
+     DAGs (e.g. git log --graph) stay aligned. Long lines scroll horizontally
+     rather than wrapping (which would shear the art apart). */
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-variant-ligatures: none;
+  font-size: 12px;
+  font-weight: inherit;
+  line-height: 1.5;
+  white-space: pre;
+  tab-size: 4;
+  -moz-tab-size: 4;
+  overflow-x: auto;
+}
+
+.vtl-agent-ask-answer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+  margin: 3px 0 2px;
+  padding: 8px 11px;
+  border: 1.5px solid color-mix(in srgb, var(--foreground) 16%, transparent);
+  border-radius: var(--radius-4xl);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  text-align: left;
+}
+
+.vtl-agent-ask-answer-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.vtl-agent-ask-answer-item > span {
+  color: color-mix(in srgb, var(--foreground) 46%, transparent);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.vtl-agent-ask-answer-item > p {
+  margin: 0;
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vtl-shell-output[data-live="true"] {
+  max-height: 200px;
+  overflow-y: auto;
+  padding-left: 8px;
+  border-left: 2px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+}
+
+/* 行前缀（rows/row-lead.tsx）：并进来的思考「思考 3s 并」与审批结果「已批准」。和动词同色同字重；
+   成败用 data-tone 上色（.vtl-agent-event-read-line span 那条规则会盖掉工具类的颜色）。 */
+.vtl-row-lead,
+.vtl-row-lead :is(span, button) {
+  margin-right: 0;
+  color: color-mix(in srgb, var(--foreground) 46%, transparent);
+  font-size: inherit;
+  font-weight: 550;
+}
+
+.vtl-row-lead {
+  margin-right: 4px;
+}
+
+/* 「工作中 / 工作了」组里的行不加粗、统一 56% 色（同组里单独一行的思考）：前缀跟着走，不另起一套字重。 */
+.vtl-agent-round-content .vtl-row-lead,
+.vtl-agent-round-content .vtl-row-lead :is(span, button) {
+  color: inherit;
+  font-weight: inherit;
+}
+
+.vtl-agent-round-content .vtl-agent-line-with-lead {
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+}
+
+.vtl-agent-event-row .vtl-row-lead [data-tone="approved"] {
+  color: var(--success-ink);
+}
+
+.vtl-agent-event-row .vtl-row-lead [data-tone="rejected"] {
+  color: var(--destructive);
+}
+
+/* FlowLineButton 带前缀时外面多一层：前缀在左、按钮占满剩下的宽度，竖向尺寸和单独一条线一样。 */
+.vtl-agent-line-with-lead {
+  padding: 2px 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.vtl-agent-line-with-lead > [data-flow-line] {
+  flex: 1 1 0%;
+  width: auto;
+  min-width: 0;
+  padding: 0;
+}
+
+/* 行尾跟着能点的东西（命令的「+N −M」）：按钮只收缩不撑满，后面的东西紧跟在标题后面。 */
+.vtl-agent-line-with-trailing > [data-flow-line] {
+  flex: 0 1 auto;
+}
+
+.vtl-agent-line-with-trailing > .vtl-agent-plain-change-counts {
+  flex: none;
+  margin-left: 4px;
+}
+
+.vtl-agent-round-content .vtl-agent-line-with-lead {
+  height: 26px;
+  padding: 0;
+  line-height: 26px;
+}
+
+/* 组头一行：「工作中 / 工作了」按钮 + 插件放的小件（计划的「◯ 步骤 x/y」）。 */
+.vtl-agent-round-head-row {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+/* 能点的行（展开 / 跳去别处）悬停时文字加下划线——运行中、出错的行颜色不变，也照样给下划线，说「这能点」。
+   下划线不会传进 inline-block 的子元素（渐隐文字的壳），所以里面的字自己也画一条。 */
+:is([data-flow-line][data-interactive], .vtl-agent-link-line[data-interactive], .vtl-agent-round-head):hover,
+:is([data-flow-line][data-interactive], .vtl-agent-link-line[data-interactive], .vtl-agent-round-head):hover
+  :is(span, em, strong, .vtl-fade-text, .vtl-fade-text-inner) {
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* 用户气泡右下角外侧的送达小标（插话已读 / 条件发送）：绝对定位在气泡下沿之外，不占行高、不压左边的操作按钮。 */
+.vtl-agent-user-message-wrap {
+  position: relative;
+}
+.vtl-user-delivery-mark {
+  position: absolute;
+  right: 0.375rem;
+  bottom: -0.875rem;
+  display: inline-flex;
+  color: var(--info-ink);
+  opacity: 0.8;
+}
+.vtl-user-delivery-mark svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}

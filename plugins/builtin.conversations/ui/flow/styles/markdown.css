@@ -1,0 +1,602 @@
+/* 回复正文的 Markdown、代码块 / 表格卡片、代码着色（core.conversation-flow）。从 app/conversation.css 按原顺序切出来，加载顺序见 app/layout.tsx。 */
+
+/* ── 回复正文（Markdown）：2026-12-01 照用户给的「Markdown 语法总览」长图重做（1.5 倍截图换算）──────────
+   正文 14px **常规字重**、行高 1.6（≈22px）、段间 8px。中文字体「等线」450 以上就是粗体：正文以前用 500，
+   等于整篇都是粗体，标题和 **加粗** 就显不出来——正文必须 400。
+   标题 24 / 20 / 18 / 16 / 14 / 13px 加粗；列表文字缩进 28px、项间 6px；引用左边 3px 竖条、字不变淡；
+   分割线 1px；行内代码浅灰底圆角、正文色；链接用信息色不带下划线；代码块与表格是带细边框的圆角卡片
+   （markdown-widgets.tsx）。 */
+.vtl-agent-markdown {
+  margin: 6px 0;
+  color: var(--foreground);
+  /* 对齐输入框正文——agent 回复是主阅读面，字号跟输入一致。 */
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.vtl-bubble-text .vtl-agent-markdown {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+.vtl-bubble-text .vtl-agent-markdown :where(p, li, h3, h4, td, th) {
+  color: inherit;
+  line-height: inherit;
+}
+
+.vtl-bubble-text .vtl-agent-markdown p {
+  margin: 0 0 4px;
+}
+
+.vtl-bubble-text .vtl-agent-markdown :where(p, ul, ol, pre, blockquote):last-child {
+  margin-bottom: 0;
+}
+
+.vtl-bubble-text .vtl-agent-markdown :where(h3, h4) {
+  margin: 6px 0 2px;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.vtl-agent-event-row [data-streaming="true"] .vtl-agent-markdown {
+  animation: agent-stream-soft-appear var(--motion-duration-enter) ease both;
+}
+
+.vtl-agent-markdown p {
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--foreground);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  /* Break long unbroken tokens (URLs, paths, long strings) so a narrowed
+     card wraps them instead of overflowing horizontally. */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.vtl-agent-markdown strong {
+  font-weight: 700;
+}
+
+.vtl-agent-markdown del {
+  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+}
+
+.vtl-agent-markdown a {
+  color: var(--info-ink);
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+
+.vtl-agent-markdown a:hover {
+  text-decoration: underline;
+}
+
+/* 标题：一到六级各一档，都加粗；上面留得比下面多，读起来是「属于下面那段」。 */
+.vtl-agent-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 16px 0 8px;
+  color: var(--foreground);
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* L57：计划标题前的图标。宽 1em + 右边距 0.3em = row-layout/markdown-layout.ts 的 PLAN_MARK_EM（标题首行的占位）。 */
+.vtl-agent-markdown .vtl-agent-plan-mark {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-right: 0.3em;
+  vertical-align: -0.14em;
+}
+
+.vtl-agent-markdown h1 {
+  margin-top: 20px;
+  font-size: 24px;
+}
+
+.vtl-agent-markdown h2 {
+  margin-top: 18px;
+  font-size: 20px;
+}
+
+.vtl-agent-markdown h3 {
+  font-size: 18px;
+}
+
+.vtl-agent-markdown h4 {
+  font-size: 16px;
+}
+
+.vtl-agent-markdown h5 {
+  margin: 12px 0 6px;
+  font-size: 14px;
+}
+
+.vtl-agent-markdown h6 {
+  margin: 12px 0 6px;
+  font-size: 13px;
+}
+
+.vtl-agent-markdown > :first-child:is(h1, h2, h3, h4, h5, h6) {
+  margin-top: 4px;
+}
+
+.vtl-agent-markdown hr {
+  height: 1px;
+  margin: 16px 0;
+  border: 0;
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.vtl-agent-markdown-quote {
+  margin: 0 0 8px;
+  padding: 0 0 0 14px;
+  border-left: 3px solid color-mix(in srgb, var(--foreground) 14%, transparent);
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.vtl-agent-markdown-quote :is(p, h1, h2, h3, h4, h5, h6) {
+  color: inherit;
+}
+
+.vtl-agent-markdown-quote > :last-child {
+  margin-bottom: 0;
+}
+
+.vtl-agent-markdown-quote .vtl-agent-markdown-quote {
+  margin-top: 8px;
+}
+
+/* 列表：文字缩进 28px（圆点 / 序号挂在左边空白里），项间 6px，嵌套的再缩一档。 */
+.vtl-agent-markdown :is(ul, ol) {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 8px;
+  padding-left: 28px;
+  list-style-position: outside;
+}
+
+.vtl-agent-markdown ul {
+  list-style: disc;
+}
+
+.vtl-agent-markdown ol {
+  list-style: decimal;
+}
+
+.vtl-agent-markdown li {
+  display: list-item;
+  margin: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.vtl-agent-markdown li > :is(ul, ol) {
+  margin: 6px 0 0;
+}
+
+/* 任务项：圆点后面一个只读的小方框，勾了就是浅灰底 + 勾。 */
+.vtl-md-task {
+  display: inline-grid;
+  width: 15px;
+  height: 15px;
+  margin-right: 8px;
+  place-items: center;
+  vertical-align: -2px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  border-radius: 4px;
+  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+}
+
+.vtl-md-task[data-checked] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+}
+
+.vtl-md-task > svg {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+
+/* 行内代码：浅灰底、小圆角、正文色，字号比正文小一点（参考图里那种干净的灰块）。 */
+.vtl-agent-markdown code {
+  padding: 0.1em 0.4em;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: color-mix(in srgb, var(--foreground) 88%, transparent);
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 0.9em;
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  /* Inline code: long unbroken tokens wrap instead of overflowing the card. */
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* 兜底：不经过代码块卡片的 <pre>（比如 Mermaid 画不出来时的原文）。 */
+.vtl-agent-markdown pre {
+  max-width: 100%;
+  margin: 0 0 8px;
+  overflow: auto;
+  font-family: var(--font-family-mono, ui-monospace, monospace);
+  font-size: 12px;
+  font-variant-ligatures: none;
+  line-height: 1.5;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.vtl-agent-markdown pre code {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  white-space: inherit;
+  /* Code blocks scroll; never break-word-wrap, which would mangle ASCII/box-drawing alignment. */
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* ── 代码块 / 表格卡片（markdown-widgets.tsx）──────────────────────────────────────────────────
+   参考图换算：圆角 12、1px 细边框、比页面亮一档；代码 12px 等宽、行高 18、内边距 14 / 20；右上角按钮条
+   离边 7px（代码块常驻，表格悬停时从右上角浮出）。滚动条用全局那套不显眼的（别写 scrollbar-*）。 */
+.vtl-md-code,
+.vtl-md-table {
+  position: relative;
+  margin: 0 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--foreground) 2%, var(--background));
+}
+
+.vtl-md-code pre {
+  margin: 0;
+  padding: 14px 20px;
+  border-radius: 12px;
+  color: var(--hl-plain);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.vtl-md-code[data-wrap] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.vtl-md-actions {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--background));
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+
+.vtl-md-actions button {
+  display: grid;
+  width: 25px;
+  height: 22px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  cursor: pointer;
+}
+
+.vtl-md-actions button:hover,
+.vtl-md-actions button:focus-visible,
+.vtl-md-actions button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--foreground);
+  outline: none;
+}
+
+.vtl-md-actions svg {
+  width: 14px;
+  height: 14px;
+}
+
+.vtl-md-code-actions {
+  top: 7px;
+  right: 7px;
+}
+
+.vtl-md-table-actions {
+  top: -14px;
+  right: 9px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--motion-duration-quick) var(--motion-ease-smooth-out);
+}
+
+.vtl-md-table:hover .vtl-md-table-actions,
+.vtl-md-table:focus-within .vtl-md-table-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 表格：没有横竖线，靠行距分行；表头浅一档、点了排序；悬停的那一行字变正文色、底色轻轻一亮。 */
+.vtl-md-table-scroll {
+  max-width: 100%;
+  padding: 6px 8px;
+  overflow-x: auto;
+}
+
+/* 表格字比正文小一档：参考里单元格是 13px（正文 14px），行距 34px = 行高 20 + 上下各 7。 */
+.vtl-md-table table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.vtl-md-table :is(th, td) {
+  padding: 7px 14px;
+  border: 0;
+  line-height: 20px;
+  text-align: left;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+/* 不换行（默认）的表格：格子里的行内代码也不换行。否则它能在任意字符处断，浏览器会把那一列压到表头那么宽、
+   代码一个字一行；放不下就整张表横着滚。 */
+.vtl-md-table :is(th, td) code {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+/* 换行模式：按词断（最窄也有最长那个词宽），列不会被压成一条。 */
+.vtl-md-table[data-wrap] :is(th, td) {
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.vtl-md-table[data-wrap] :is(th, td) code {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.vtl-md-table th {
+  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  font-weight: 400;
+  cursor: pointer;
+  user-select: none;
+}
+
+.vtl-md-table th:hover,
+.vtl-md-table th:focus-visible,
+.vtl-md-table th[data-sorted] {
+  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+  outline: none;
+}
+
+.vtl-md-sort {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-left: 4px;
+  vertical-align: -1px;
+}
+
+.vtl-md-table td {
+  color: color-mix(in srgb, var(--foreground) 66%, transparent);
+}
+
+.vtl-md-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--foreground) 3.5%, transparent);
+  color: var(--foreground);
+}
+
+.vtl-md-table tbody tr:hover td:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.vtl-md-table tbody tr:hover td:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.vtl-md-table td .vtl-agent-deliverable-image {
+  max-width: 12rem;
+  max-height: 8rem;
+  margin: 4px 0;
+}
+
+/* 表格里的视频占位卡与播放框：12rem 宽、16:9、上下 4（row-layout/markdown-layout.ts 的 TABLE_VIDEO_HEIGHT）。 */
+.vtl-md-table td .vtl-agent-deliverable-video-poster,
+.vtl-md-table td .vtl-agent-deliverable-video-frame {
+  width: 12rem;
+  margin: 4px 0;
+}
+
+.vtl-md-table td .vtl-agent-deliverable-video-poster {
+  padding: 8px;
+}
+
+/* 代码着色（code-highlight.tsx）：口径照 GitHub，浅色默认、深色覆盖。 */
+.vtl-md-code .hl-comment,
+.vtl-md-code .hl-meta { color: var(--hl-comment); }
+.vtl-md-code .hl-keyword { color: var(--hl-keyword); }
+.vtl-md-code .hl-string,
+.vtl-md-code .hl-link { color: var(--hl-string); }
+.vtl-md-code .hl-constant,
+.vtl-md-code .hl-type,
+.vtl-md-code .hl-mono { color: var(--hl-constant); }
+.vtl-md-code .hl-function,
+.vtl-md-code .hl-attr { color: var(--hl-function); }
+.vtl-md-code .hl-tag,
+.vtl-md-code .hl-quote,
+.vtl-md-code .hl-inserted { color: var(--hl-green); }
+.vtl-md-code .hl-deleted { color: var(--hl-red); }
+.vtl-md-code .hl-marker { color: var(--hl-orange); }
+/* 源码里的 **粗** / *斜* / # 标题只换颜色、不改粗细和字形（参考图：代码块里一律同一种字重）。 */
+.vtl-md-code .hl-heading { color: var(--hl-constant); }
+.vtl-md-code [data-sh="command"] { color: var(--vtl-sh-command); }
+.vtl-md-code [data-sh="operator"] { color: var(--vtl-sh-operator); }
+.vtl-md-code :is([data-sh="flag"], [data-sh="number"], [data-sh="variable"]) { color: var(--vtl-sh-flag); }
+.vtl-md-code :is([data-sh="string"], [data-sh="arg"]) { color: var(--vtl-sh-arg); }
+.vtl-md-code [data-sh="comment"] { color: var(--vtl-sh-comment); }
+
+.vtl-agent-markdown-math {
+  max-width: 100%;
+  margin: 0 0 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.vtl-agent-markdown-math::-webkit-scrollbar {
+  display: none;
+}
+
+.vtl-agent-markdown-math .katex-display {
+  margin: 0.3em 0;
+}
+
+.vtl-agent-math-inline .katex {
+  font-size: 1.05em;
+}
+
+/* 回复里的图片（L70）：加载完 250ms 淡入（之前透明，不闪替代文字）；悬停描边加深，点了开灯箱。 */
+.vtl-agent-deliverable-image {
+  display: block;
+  max-width: min(100%, 28rem);
+  max-height: 22rem;
+  width: auto;
+  height: auto;
+  margin: 8px 0;
+  border-radius: var(--radius-2xl);
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  object-fit: contain;
+  cursor: zoom-in;
+  transition:
+    opacity var(--motion-duration-enter) var(--motion-ease-smooth-out),
+    border-color var(--motion-duration-quick) ease-out;
+}
+
+.vtl-agent-deliverable-image[data-loaded="false"] {
+  opacity: 0;
+}
+
+.vtl-agent-deliverable-image:hover {
+  border-color: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+
+.vtl-agent-deliverable-image:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* 点了占位卡之后的播放框（L70）：和占位卡同宽、同 16:9、同圆角，挂上播放器外框不跳；里面是 shared/media 的播放器。
+   尺寸和 row-layout/markdown-layout.ts 的 inlineVideoHeight 一一对应。 */
+.vtl-agent-deliverable-video-frame {
+  position: relative;
+  display: block;
+  width: min(100%, 32rem);
+  aspect-ratio: 16 / 9;
+  margin: 8px 0;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-radius: var(--radius-2xl);
+  background: #000;
+}
+
+.vtl-agent-deliverable-video-poster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: min(100%, 32rem);
+  aspect-ratio: 16 / 9;
+  margin: 8px 0;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-radius: var(--radius-2xl);
+  background: color-mix(in srgb, var(--foreground) 5%, var(--background));
+  color: var(--foreground);
+  cursor: pointer;
+  transition: background-color var(--motion-duration-quick)
+    var(--motion-ease-standard);
+}
+
+.vtl-agent-deliverable-video-poster:hover {
+  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+}
+
+.vtl-agent-deliverable-video-poster:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.vtl-agent-deliverable-video-play {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  margin-bottom: 4px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--foreground);
+  color: var(--background);
+  transition: transform var(--motion-duration-quick)
+    var(--motion-ease-smooth-out);
+}
+
+.vtl-agent-deliverable-video-play svg {
+  width: 18px;
+  height: 18px;
+  /* 三角形的视觉重心偏左，右移一点才看着居中。 */
+  margin-left: 2px;
+  fill: currentColor;
+}
+
+.vtl-agent-deliverable-video-poster:hover .vtl-agent-deliverable-video-play {
+  transform: scale(1.06);
+}
+
+.vtl-agent-deliverable-video-name {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 反引号里整段是文件路径（L68）：照旧是行内代码，前面一枚彩色文件图标（宽度算进 row-layout/markdown-layout.ts 的
+   TOKEN_ICON_EM：0.92em + 右边距 0.14em，em 按代码自己的字号）；能点的悬停加下划线。 */
+.vtl-agent-markdown code[data-file-ref] .vtl-code-file-icon {
+  display: inline-block;
+  width: 0.92em;
+  height: 0.92em;
+  margin-right: 0.14em;
+  vertical-align: -0.12em;
+}
+
+.vtl-agent-markdown code[data-file-ref][role="button"] {
+  cursor: pointer;
+}
+
+.vtl-agent-markdown code[data-file-ref][role="button"]:hover {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--foreground) 40%, transparent);
+  text-underline-offset: 2px;
+}

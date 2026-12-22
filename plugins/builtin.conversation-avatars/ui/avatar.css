@@ -1,0 +1,86 @@
+/* 会话头像（plugins/conversation-avatars/conversation-avatar.tsx）：一个色相 --h 推出「底」与「芯」两种颜色，
+   深浅两套主题各推一遍——换主题不用换图。:root 一侧写在 .dark 前面（同一权重，后写的赢）。 */
+.vtl-avatar {
+  --avatar-soft: oklch(0.87 0.07 var(--h));
+  --avatar-core: oklch(0.57 0.17 var(--h));
+  display: block;
+  flex: none;
+}
+
+.dark .vtl-avatar {
+  --avatar-soft: oklch(0.43 0.095 var(--h));
+  --avatar-core: oklch(0.83 0.13 var(--h));
+}
+
+.vtl-avatar .s {
+  fill: var(--avatar-soft);
+}
+
+.vtl-avatar .c {
+  fill: var(--avatar-core);
+}
+
+/* 直线拐角的形状描一圈同色细边，把尖角磨圆一点 */
+.vtl-avatar .s.r {
+  stroke: var(--avatar-soft);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
+.vtl-avatar .c.r {
+  stroke: var(--avatar-core);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+
+/* ── 等待动画（还没开口时，data-animate）：每种形状各自一种动法，都只动「芯」或几块「底」，1.4s 一轮 ──
+   用独立的 scale / rotate / translate 属性：它们叠在 SVG 自带的 transform 属性之上（八角星那块转了 45° 的方块）。
+   绕自己中心转的用 fill-box；几块一起绕图标中心转的（四叶、八角星）用 view-box（viewBox 1 1 22 22 的中心 = 12,12）。 */
+.vtl-avatar[data-animate] * {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-duration: 1.4s;
+  animation-timing-function: var(--motion-ease-standard);
+  animation-iteration-count: infinite;
+}
+
+.vtl-avatar[data-animate][data-shape="ring-core"] .c { animation-name: vtl-av-pulse; }
+.vtl-avatar[data-animate][data-shape="ring-core"] .s { animation-name: vtl-av-breathe; }
+.vtl-avatar[data-animate][data-shape="square-diamond"] .c { animation-name: vtl-av-turn90; }
+.vtl-avatar[data-animate][data-shape="triangle-core"] .c { animation-name: vtl-av-bob; }
+.vtl-avatar[data-animate][data-shape="hex"] .c { animation-name: vtl-av-turn60; }
+.vtl-avatar[data-animate][data-shape="lens"] circle.s:nth-of-type(1) { animation-name: vtl-av-apart-left; }
+.vtl-avatar[data-animate][data-shape="lens"] circle.s:nth-of-type(2) { animation-name: vtl-av-apart-right; }
+.vtl-avatar[data-animate][data-shape="lens"] .c { animation-name: vtl-av-breathe; }
+.vtl-avatar[data-animate][data-shape="clover"] .s { transform-box: view-box; animation-name: vtl-av-turn90; }
+.vtl-avatar[data-animate][data-shape="clover"] .c { animation-name: vtl-av-pulse; }
+.vtl-avatar[data-animate][data-shape="arch"] .c { animation-name: vtl-av-rise; }
+.vtl-avatar[data-animate][data-shape="octagram"] .s { transform-box: view-box; animation-name: vtl-av-turn45; }
+.vtl-avatar[data-animate][data-shape="octagram"] .c { animation-name: vtl-av-pulse; }
+.vtl-avatar[data-animate][data-shape="halves"] .c { animation-name: vtl-av-open-up; }
+.vtl-avatar[data-animate][data-shape="halves"] .s { animation-name: vtl-av-open-down; }
+.vtl-avatar[data-animate][data-shape="checker"] .c { animation-name: vtl-av-swap-core; }
+.vtl-avatar[data-animate][data-shape="checker"] .s { animation-name: vtl-av-swap-soft; }
+.vtl-avatar[data-animate][data-shape="gems"] path.s:nth-of-type(1) { animation-name: vtl-av-breathe; }
+.vtl-avatar[data-animate][data-shape="gems"] path.s:nth-of-type(2) { animation-name: vtl-av-breathe; animation-delay: -0.7s; }
+.vtl-avatar[data-animate][data-shape="gems"] .c { animation-name: vtl-av-turn90; }
+
+@keyframes vtl-av-pulse { 0%, 100% { scale: 1; } 50% { scale: 0.6; } }
+@keyframes vtl-av-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@keyframes vtl-av-turn90 { 0% { rotate: 0deg; } 60%, 100% { rotate: 90deg; } }
+@keyframes vtl-av-turn60 { 0% { rotate: 0deg; } 60%, 100% { rotate: 60deg; } }
+@keyframes vtl-av-turn45 { 0% { rotate: 0deg; } 60%, 100% { rotate: 45deg; } }
+@keyframes vtl-av-bob { 0%, 100% { translate: 0 1px; } 50% { translate: 0 -1.6px; } }
+@keyframes vtl-av-rise { 0%, 100% { translate: 0 1.6px; } 50% { translate: 0 -1.8px; } }
+@keyframes vtl-av-apart-left { 0%, 100% { translate: 0 0; } 50% { translate: -1.6px 0; } }
+@keyframes vtl-av-apart-right { 0%, 100% { translate: 0 0; } 50% { translate: 1.6px 0; } }
+@keyframes vtl-av-open-up { 0%, 100% { translate: 0 0; } 50% { translate: 0 -1.6px; } }
+@keyframes vtl-av-open-down { 0%, 100% { translate: 0 0; } 50% { translate: 0 1.6px; } }
+@keyframes vtl-av-swap-core { 0%, 35%, 100% { fill: var(--avatar-core); } 50%, 85% { fill: var(--avatar-soft); } }
+@keyframes vtl-av-swap-soft { 0%, 35%, 100% { fill: var(--avatar-soft); } 50%, 85% { fill: var(--avatar-core); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .vtl-avatar[data-animate] * {
+    animation: none;
+  }
+}

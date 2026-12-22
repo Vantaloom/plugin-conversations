@@ -1,0 +1,12 @@
+{
+  "id": "builtin.companion-trace",
+  "name": "轨迹",
+  "summary": "对话里的每一次工具调用",
+  "description": "右侧的轨迹卡片，列出这个对话里的每一次工具调用。",
+  "locked": false,
+  "defaultEnabled": true,
+  "frontend": {
+    "entry": "web/index.mjs",
+    "css": "web/style.css"
+  }
+}

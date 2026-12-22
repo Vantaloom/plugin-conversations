@@ -1,0 +1,122 @@
+/* 一轮交付的产物卡片（L68，rows/artifact-cards.tsx）。尺寸和 agent-conversation-flow/artifact-cards-layout.ts 的
+   ARTIFACT_CARD 一一对应（行高在挂上去之前按那里算）：小方卡 92×92（预览 68 + 名字 24），大卡预览 120 高 + 名字 24，
+   卡与卡、行与行之间 8，整块上下各 4。 */
+
+.vtl-artifact-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.vtl-artifact-cards-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.vtl-artifact-card {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--motion-duration-quick) ease;
+}
+
+.vtl-artifact-card:hover {
+  border-color: color-mix(in srgb, var(--foreground) 28%, transparent);
+}
+
+.vtl-artifact-card:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ring) 60%, transparent);
+  outline-offset: 1px;
+}
+
+.vtl-artifact-card-preview {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  place-items: center;
+  overflow: hidden;
+  background: var(--muted);
+}
+
+/* 小方卡的预览：彩色文件图标 + 类型（扩展名）。 */
+.vtl-artifact-card-glyph {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.vtl-artifact-card-glyph > svg {
+  width: 28px;
+  height: 28px;
+}
+
+.vtl-artifact-card-type {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 14px;
+}
+
+.vtl-artifact-card-preview > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* HTML 大卡：沙箱里按 640 宽排版，整页缩到卡片宽。 */
+.vtl-artifact-card-preview > iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: #fff;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+.vtl-artifact-card-name {
+  display: flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 24px;
+  white-space: nowrap;
+}
+
+.vtl-artifact-card-name > svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.vtl-artifact-card-more {
+  display: grid;
+  width: 92px;
+  height: 92px;
+  flex: none;
+  place-items: center;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--muted-foreground);
+  font-size: 12px;
+}

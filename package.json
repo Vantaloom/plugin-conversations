@@ -1,0 +1,14 @@
+{
+  "name": "vantaloom-plugin-conversations",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@chenglou/pretext": "1.0.0",
+    "@codemirror/language": "^6.12.3",
+    "@codemirror/language-data": "^6.5.2",
+    "@lobehub/icons": "^6.21.0",
+    "@tanstack/react-virtual": "^3.13.25",
+    "katex": "^0.18.0",
+    "mermaid": "^11.16.1"
+  }
+}

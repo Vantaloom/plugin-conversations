@@ -1,0 +1,29 @@
+{
+  "id": "builtin.task-mode",
+  "name": "任务模式",
+  "summary": "让智能体按计划和验收表做事",
+  "description": "智能体先写计划和验收表，再逐条完成，没做完会接着做。",
+  "locked": false,
+  "defaultEnabled": true,
+  "program": "conversations",
+  "wakeOnBoot": true,
+  "inject": [
+    "conversations"
+  ],
+  "optionalInject": [
+    "acp-host"
+  ],
+  "routes": [
+    "/vantaloom.plugins.task_mode.v1.TaskModeService/"
+  ],
+  "provides": [
+    "task-mode",
+    "harness.capability.task-mode",
+    "agent.turn-context.task-mode",
+    "storage.usage.task-mode"
+  ],
+  "frontend": {
+    "entry": "web/index.mjs",
+    "css": "web/style.css"
+  }
+}

@@ -1,0 +1,832 @@
+/* 对话流与输入框共用的底层样式。要先于 flow/styles 和各处自己的样式加载（ui/index.ts 第一行）。 */
+
+/* 正文代码与命令的底色。:root 写在 .dark 前面：两者同一权重，后写的赢。 */
+:root {
+  --hl-plain: #24292e;
+  --vtl-sh-plain: #24292e;
+  --vtl-sh-command: #6f42c1;
+  --vtl-sh-operator: #d73a49;
+  --vtl-sh-flag: #005cc5;
+  --vtl-sh-arg: #032f62;
+  --vtl-sh-comment: #6a737d;
+}
+
+.dark {
+  --hl-plain: #e6edf3;
+  --vtl-sh-plain: #e6edf3;
+  --vtl-sh-command: #d2a8ff;
+  --vtl-sh-operator: #ff7b72;
+  --vtl-sh-flag: #79c0ff;
+  --vtl-sh-arg: #a5d6ff;
+  --vtl-sh-comment: #8b949e;
+  --deliverable-ink: oklch(0.72 0.165 42);
+}
+
+@layer components {
+  .vtl-agent-composer-dock {
+    isolation: auto;
+  }
+
+  .vtl-agent-input-composer-surface {
+    position: relative;
+    isolation: auto;
+    overflow: hidden;
+    background: transparent !important;
+  }
+
+  .vtl-agent-input-composer-surface::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background-color: color-mix(in oklch, var(--background) 88%, transparent);
+    -webkit-backdrop-filter: blur(16px) saturate(1.1);
+    backdrop-filter: blur(16px) saturate(1.1);
+    transform: translateZ(0);
+  }
+
+  .vtl-agent-input-composer-surface > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  .dark .vtl-agent-input-composer-surface::before {
+    background-color: color-mix(
+      in oklch,
+      var(--background) 58%,
+      var(--foreground) 8%
+    ) !important;
+    border-color: color-mix(
+      in oklch,
+      var(--foreground) 18%,
+      transparent
+    ) !important;
+    box-shadow:
+      0 18px 42px color-mix(in oklch, black 26%, transparent),
+      inset 0 1px 0 color-mix(in oklch, var(--foreground) 7%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.2);
+    backdrop-filter: blur(24px) saturate(1.2);
+  }
+
+  .dark .vtl-agent-input-composer-surface {
+    border-color: color-mix(
+      in oklch,
+      var(--foreground) 18%,
+      transparent
+    ) !important;
+    box-shadow:
+      0 18px 42px color-mix(in oklch, black 26%, transparent),
+      inset 0 1px 0 color-mix(in oklch, var(--foreground) 7%, transparent);
+  }
+}
+
+.vtl-agent-user-message {
+  /* Chat bubble: hugs its text and wraps long content within the 80% cap set on
+     the wrap, instead of stretching to the full column width. */
+  max-width: 100%;
+  /* 长消息不在气泡里滚（0.17.16）：此前是 max-height + overflow: auto +
+     隐藏滚动条，等于在对话流里埋了一个看不见的内嵌滚动区，滚轮滑上去外层
+     就停、里面开始滚。现在超长的收成固定高度 + 底部渐隐 + 「展开全文」
+     （见下面的 -body / -toggle 与 rows/user-assistant.tsx 的 UserMessageBubble），
+     整页只有对话流一个滚动容器。 */
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin: 3px 0 2px;
+  /* 没有描边（0.17.16）：气泡靠底色与对话底区分就够了，再套一圈 1.5px 的
+     线是多余的一层。内边距各加 1px 补回描边原先占的位置，气泡大小不变。
+     派发 / 主代理插话两个变体靠底色的色相区分，同样不带描边。 */
+  padding: 9px 12px;
+  border-radius: var(--radius-4xl);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.vtl-agent-user-message-wrap {
+  position: relative;
+  /* Cap the bubble at ~80% of the message column; short prompts stay narrower. */
+  max-width: 80%;
+}
+
+.vtl-agent-user-message-body[data-clamped="true"] {
+  max-height: 211px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 44px),
+    transparent
+  );
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent);
+}
+
+.vtl-agent-user-message-body[data-clamped="fit"] {
+  max-height: 265px;
+  overflow: hidden;
+}
+
+.vtl-agent-user-message-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--foreground) 50%, transparent);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color var(--motion-duration-quick) ease-out;
+}
+
+.vtl-agent-user-message-toggle:hover,
+.vtl-agent-user-message-toggle:focus-visible {
+  color: var(--foreground);
+}
+
+.vtl-agent-user-message-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+.vtl-agent-mail-avatar {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
+  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  cursor: default;
+}
+
+.vtl-agent-mail-avatar[data-channel="reports"],
+.vtl-agent-mail-avatar[data-channel="direct"] {
+  background: color-mix(in srgb, #0d9488 14%, transparent);
+  color: color-mix(in srgb, #0d9488 75%, var(--foreground) 25%);
+}
+
+.vtl-agent-mail-avatar[data-channel="approval"],
+.vtl-agent-mail-avatar[data-channel="watchdog"] {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning-ink);
+}
+
+.vtl-ctx-seg {
+  position: relative;
+  margin: 1px 0;
+  border-radius: var(--radius-xl);
+  padding-right: 34px;
+  cursor: pointer;
+  transition:
+    background-color var(--motion-duration-quick) ease-out,
+    box-shadow var(--motion-duration-quick) ease-out,
+    padding-right var(--motion-duration-quick) ease-in;
+  animation: vtl-ctx-seg-in var(--motion-duration-enter) var(--motion-ease-smooth-out) both;
+}
+
+.vtl-ctx-seg:not([data-selectable]) {
+  cursor: default;
+}
+
+.vtl-ctx-seg:hover {
+  background-color: color-mix(in srgb, var(--foreground) 3%, transparent);
+}
+
+.vtl-ctx-seg[data-selected="true"] {
+  background-color: color-mix(in srgb, var(--destructive) 7%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--destructive) 30%, transparent);
+}
+
+.vtl-ctx-seg[data-edited="true"]:not([data-selected="true"]) {
+  background-color: color-mix(in srgb, var(--warning) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 36%, transparent);
+}
+
+.vtl-ctx-seg-body {
+  transition: opacity var(--motion-duration-quick) ease-out;
+}
+
+.vtl-ctx-seg[data-selected="true"] .vtl-ctx-seg-body {
+  opacity: 0.5;
+}
+
+.vtl-ctx-seg[data-exiting="true"] {
+  padding-right: 0;
+  background-color: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+
+.vtl-ctx-seg[data-exiting="true"] .vtl-ctx-seg-body {
+  opacity: 1;
+}
+
+.vtl-ctx-seg-mask {
+  position: absolute;
+  inset: 0 34px 0 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  border: 1px dashed color-mix(in srgb, var(--primary) 45%, transparent);
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--primary) 4%, transparent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-duration-quick) ease-out;
+}
+
+.vtl-ctx-seg[data-editable="true"]:hover .vtl-ctx-seg-mask {
+  opacity: 1;
+}
+
+.vtl-ctx-seg[data-selected="true"] .vtl-ctx-seg-mask,
+.vtl-ctx-seg[data-exiting="true"] .vtl-ctx-seg-mask {
+  display: none;
+}
+
+.vtl-ctx-seg-hint {
+  margin-top: -9px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 11px;
+  line-height: 17px;
+  white-space: nowrap;
+  box-shadow: var(--elevation-raised);
+}
+
+.vtl-ctx-seg-tag {
+  position: absolute;
+  top: 6px;
+  right: 34px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: 10px;
+  line-height: 16px;
+  pointer-events: none;
+  animation: vtl-pop-in var(--motion-duration-quick) var(--motion-ease-spring) both;
+}
+
+.vtl-ctx-seg-tag[data-tone="delete"] {
+  background: color-mix(in srgb, var(--destructive) 14%, transparent);
+  color: var(--destructive);
+}
+
+.vtl-ctx-seg-tag[data-tone="edit"] {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning-ink);
+}
+
+.vtl-ctx-seg-control {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  animation: vtl-ctx-check-in var(--motion-duration-enter) var(--motion-ease-spring) both;
+}
+
+.vtl-ctx-seg[data-exiting="true"] .vtl-ctx-seg-control,
+.vtl-ctx-seg[data-exiting="true"] .vtl-ctx-seg-tag {
+  animation: vtl-ctx-check-out var(--motion-duration-quick) ease-in forwards;
+}
+
+.vtl-ctx-seg-check {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid color-mix(in srgb, var(--muted-foreground) 55%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--destructive-foreground);
+  transition:
+    background-color var(--motion-duration-quick) ease-out,
+    border-color var(--motion-duration-quick) ease-out;
+}
+
+.vtl-ctx-seg-check::after {
+  position: absolute;
+  inset: -6px;
+  content: "";
+}
+
+.vtl-ctx-seg-check:hover {
+  border-color: var(--destructive);
+}
+
+.vtl-ctx-seg-check[data-checked="true"] {
+  border-color: var(--destructive);
+  background: var(--destructive);
+}
+
+.vtl-ctx-seg-check:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.vtl-ctx-seg-lock {
+  display: grid;
+  place-items: center;
+  color: color-mix(in srgb, var(--muted-foreground) 70%, transparent);
+  cursor: help;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtl-ctx-seg,
+  .vtl-ctx-seg-control,
+  .vtl-ctx-seg-tag {
+    animation: none;
+  }
+}
+
+.vtl-note-peek {
+  max-width: min(620px, 92%);
+  margin: 2px 0 1px;
+  animation: vtl-agent-mail-in var(--motion-duration-enter) ease-out both;
+}
+
+.vtl-note-peek-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 26px;
+  padding: 0 8px 0 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  color: color-mix(in srgb, var(--foreground) 78%, transparent);
+  font-size: 12px;
+  text-align: left;
+  transition: background-color var(--motion-duration-quick) ease-out;
+}
+
+.vtl-note-peek-line:hover,
+.vtl-note-peek[data-open="true"] .vtl-note-peek-line {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+
+.vtl-note-peek-line:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.vtl-note-peek-line .vtl-agent-mail-avatar {
+  width: 20px;
+  height: 20px;
+  margin-top: 0;
+}
+
+.vtl-note-peek-tag {
+  flex-shrink: 0;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: color-mix(in srgb, var(--foreground) 60%, transparent);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.vtl-note-peek-from {
+  flex-shrink: 0;
+  max-width: 11rem;
+  overflow: hidden;
+  color: var(--foreground);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vtl-note-peek-sum {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: color-mix(in srgb, var(--foreground) 62%, transparent);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vtl-note-peek-chevron {
+  color: color-mix(in srgb, var(--foreground) 40%, transparent);
+  transition: rotate var(--motion-duration-enter) var(--motion-ease-smooth-out);
+}
+
+.vtl-note-peek-chevron[data-open="true"] {
+  rotate: 180deg;
+}
+
+.vtl-note-peek-inline {
+  max-height: min(50svh, 420px);
+  margin-top: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-2xl);
+  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+}
+
+.vtl-note-peek-body {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px 12px;
+  overflow-wrap: anywhere;
+}
+
+.vtl-note-peek-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: color-mix(in srgb, var(--foreground) 55%, transparent);
+  font-size: 11px;
+}
+
+.vtl-note-peek-subject {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.vtl-note-peek-text {
+  margin: 0;
+  color: color-mix(in srgb, var(--foreground) 84%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.vtl-note-peek-card[data-state="open"] {
+  animation: vtl-note-peek-in var(--motion-duration-enter) var(--motion-ease-smooth-out) backwards;
+}
+
+.vtl-note-peek-card[data-state="closed"] {
+  animation: vtl-note-peek-out var(--motion-duration-quick) ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtl-note-peek,
+  .vtl-note-peek-card[data-state] {
+    animation: none;
+  }
+}
+
+.vtl-agent-system-card {
+  max-width: min(560px, 92%);
+  margin: 3px 0 2px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, #6366f1 26%, transparent);
+  border-radius: var(--radius-4xl);
+  background: color-mix(in srgb, #6366f1 7%, transparent);
+}
+
+.vtl-agent-system-card-head {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 10px 5px;
+  color: color-mix(in srgb, #6366f1 55%, var(--foreground) 45%);
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+
+.vtl-agent-system-card-head svg {
+  flex-shrink: 0;
+}
+
+.vtl-agent-system-raw-toggle {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: color-mix(in srgb, #6366f1 45%, var(--muted-foreground) 55%);
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color var(--motion-duration-quick) ease;
+}
+
+.vtl-agent-system-raw-toggle:hover {
+  background: color-mix(in srgb, #6366f1 13%, transparent);
+}
+
+.vtl-agent-system-entry {
+  padding: 6px 10px 7px;
+  border-top: 1px solid color-mix(in srgb, #6366f1 14%, transparent);
+}
+
+.vtl-agent-system-entry-sender {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-bottom: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #6366f1 13%, transparent);
+  color: color-mix(in srgb, #6366f1 58%, var(--foreground) 42%);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.vtl-agent-system-entry-body {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: color-mix(in srgb, var(--foreground) 82%, transparent);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.vtl-agent-system-entry-body[data-clamped="true"] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  cursor: pointer;
+}
+
+.vtl-agent-system-entry-body:not([data-clamped="true"]) {
+  max-height: 280px;
+  overflow-y: auto;
+  /* ⚠️ 这里**刻意不设 overscroll-behavior**（0.17.10 起）。
+     它有 max-height，展开后可能只有四五行、根本不溢出，而 `none` 与 `contain`
+     一样会在不溢出的轴上挡掉滚动链 ⇒ 鼠标停在这张卡片上就滚不动对话了。
+     回弹是观感问题，滚不动是功能问题。（判据与实测数据见 legacy 分支 globals.css 的 base 层
+     那条「弹性回弹下线」注释。） */
+}
+
+.vtl-agent-system-card-raw {
+  max-height: 240px;
+  padding: 6px 10px 8px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border-top: 1px dashed color-mix(in srgb, #6366f1 22%, transparent);
+  color: var(--muted-foreground);
+  /* 展开的详细内容统一 14px（与阅读/思考正文规范一致，原 12px 偏小）。 */
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.vtl-agent-system-card[data-note-kind="childmsg"],
+.vtl-agent-system-card[data-note-kind="subagent-done"],
+.vtl-agent-system-card[data-note-kind="mail"] {
+  border-color: color-mix(in srgb, #14b8a6 28%, transparent);
+  background: color-mix(in srgb, #14b8a6 7%, transparent);
+}
+
+.vtl-agent-system-card[data-note-kind="childmsg"] .vtl-agent-system-card-head,
+.vtl-agent-system-card[data-note-kind="subagent-done"] .vtl-agent-system-card-head,
+.vtl-agent-system-card[data-note-kind="mail"] .vtl-agent-system-card-head {
+  color: color-mix(in srgb, #14b8a6 58%, var(--foreground) 42%);
+}
+
+.vtl-agent-system-card[data-note-kind="childmsg"] .vtl-agent-system-raw-toggle,
+.vtl-agent-system-card[data-note-kind="subagent-done"] .vtl-agent-system-raw-toggle,
+.vtl-agent-system-card[data-note-kind="mail"] .vtl-agent-system-raw-toggle {
+  color: color-mix(in srgb, #14b8a6 48%, var(--muted-foreground) 52%);
+}
+
+.vtl-agent-system-card[data-note-kind="childmsg"] .vtl-agent-system-raw-toggle:hover,
+.vtl-agent-system-card[data-note-kind="subagent-done"] .vtl-agent-system-raw-toggle:hover,
+.vtl-agent-system-card[data-note-kind="mail"] .vtl-agent-system-raw-toggle:hover {
+  background: color-mix(in srgb, #14b8a6 13%, transparent);
+}
+
+.vtl-agent-system-card[data-note-kind="childmsg"] .vtl-agent-system-entry,
+.vtl-agent-system-card[data-note-kind="subagent-done"] .vtl-agent-system-entry {
+  border-top-color: color-mix(in srgb, #14b8a6 16%, transparent);
+}
+
+.vtl-agent-system-card[data-note-kind="childmsg"] .vtl-agent-system-entry-sender,
+.vtl-agent-system-card[data-note-kind="subagent-done"] .vtl-agent-system-entry-sender {
+  background: color-mix(in srgb, #14b8a6 14%, transparent);
+  color: color-mix(in srgb, #14b8a6 60%, var(--foreground) 40%);
+}
+
+.vtl-agent-system-card[data-note-kind="childmsg"] .vtl-agent-system-card-raw,
+.vtl-agent-system-card[data-note-kind="subagent-done"] .vtl-agent-system-card-raw {
+  border-top-color: color-mix(in srgb, #14b8a6 24%, transparent);
+}
+
+.vtl-agent-user-message--dispatch {
+  background: color-mix(in srgb, #6366f1 10%, transparent);
+  color: color-mix(in srgb, var(--foreground) 72%, #6366f1 20%);
+}
+
+.vtl-agent-dispatch-origin-label {
+  display: block;
+  margin: 2px 2px 0;
+  color: color-mix(in srgb, #6366f1 52%, var(--muted-foreground) 48%);
+  font-size: 11px;
+  font-weight: 550;
+  line-height: 1.3;
+  text-align: right;
+}
+
+.vtl-agent-user-message--parent {
+  background: color-mix(in srgb, #14b8a6 10%, transparent);
+  color: color-mix(in srgb, var(--foreground) 72%, #14b8a6 20%);
+}
+
+.vtl-agent-dispatch-origin-label--parent {
+  color: color-mix(in srgb, #14b8a6 54%, var(--muted-foreground) 46%);
+}
+
+.vtl-agent-event-row {
+  display: block;
+  padding: 3px 0;
+  animation: agent-flow-in var(--motion-duration-enter) var(--motion-ease-smooth-out);
+}
+
+[data-row-static] .vtl-agent-event-row {
+  animation: none;
+}
+
+.vtl-agent-action-line,
+.vtl-agent-event-read-line,
+.vtl-agent-thought-line {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  /* 主内容（动词后面的部分）走深色——层级与回复正文一致。 */
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vtl-agent-action-line strong,
+.vtl-agent-event-read-line span,
+.vtl-agent-thought-line span {
+  margin-right: 4px;
+  color: color-mix(in srgb, var(--foreground) 46%, transparent);
+  font-weight: 550;
+}
+
+.vtl-agent-action-line em,
+.vtl-agent-thought-line em {
+  margin-left: 8px;
+  color: color-mix(in srgb, var(--foreground) 48%, transparent);
+  font-style: normal;
+}
+
+.vtl-agent-action-line strong.vtl-shiny-text,
+.vtl-agent-event-read-line span.vtl-shiny-text,
+.vtl-agent-thought-line span.vtl-shiny-text,
+.vtl-shiny-text {
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--foreground) 46%, transparent) 32%,
+    color-mix(in srgb, var(--foreground) 96%, transparent) 48%,
+    color-mix(in srgb, var(--foreground) 46%, transparent) 64%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: vtl-shiny-sweep 2.6s linear infinite;
+}
+
+.vtl-agent-event-read-line[data-line-state="running"] {
+  background-image: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--foreground) 46%, transparent) 32%,
+    color-mix(in srgb, var(--foreground) 96%, transparent) 48%,
+    color-mix(in srgb, var(--foreground) 46%, transparent) 64%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: vtl-shiny-sweep 2.6s linear infinite;
+}
+
+.vtl-agent-event-read-line[data-line-state="running"] * {
+  color: transparent;
+}
+
+.vtl-agent-event-read-line[data-line-state="error"],
+.vtl-agent-event-read-line[data-line-state="error"] * {
+  color: var(--destructive);
+}
+
+/* L75 危险反思中：整条黄（与 .vtl-reflecting-text 同一道泛光）。 */
+.vtl-agent-event-read-line[data-line-state="reflecting"] {
+  background-image: linear-gradient(
+    100deg,
+    var(--warning-ink) 30%,
+    color-mix(in srgb, var(--warning) 55%, var(--background)) 46%,
+    var(--warning) 52%,
+    var(--warning-ink) 68%
+  );
+  background-size: 220% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: vtl-shiny-sweep 2.6s linear infinite;
+}
+
+.vtl-agent-event-read-line[data-line-state="reflecting"] * {
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtl-agent-event-read-line[data-line-state="reflecting"] {
+    background-image: none;
+    color: var(--warning-ink);
+    animation: none;
+  }
+
+  .vtl-agent-event-read-line[data-line-state="reflecting"] * {
+    color: inherit;
+  }
+
+  .vtl-agent-event-read-line[data-line-state="running"] {
+    background-image: none;
+    color: color-mix(in srgb, var(--foreground) 46%, transparent);
+    animation: none;
+  }
+
+  .vtl-agent-event-read-line[data-line-state="running"] * {
+    color: inherit;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vtl-agent-action-line strong.vtl-shiny-text,
+  .vtl-agent-event-read-line span.vtl-shiny-text,
+  .vtl-agent-thought-line span.vtl-shiny-text,
+  .vtl-shiny-text {
+    background-image: none;
+    color: color-mix(in srgb, var(--foreground) 46%, transparent);
+    animation: none;
+  }
+}
+
+.vtl-agent-thought-detail {
+  margin: 4px 0 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  /* 展开的思考正文：14px 但保持淡灰，不与回复正文抢视觉。 */
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+}
+
+.vtl-agent-thought-scroll {
+  /* 思考正文最多 5 行高（2026-12-01 用户定，原 #261 是 6 行），超出在框里滚：几万字的思考不再把
+     对话流占满。隐藏滚动条，滚轮 / 触控板照常能在里面滑；滑到头会顺着滚动链交给对话流（不设
+     overscroll）。5 行 = 14px × 1.5 行高 × 5；「工作了」组里行高 18px，另算。上下哪边还有没露出来的
+     内容，哪边就渐隐。 */
+  max-height: calc(14px * 1.5 * 5);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.vtl-agent-thought-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.vtl-agent-thought-scroll[data-clipped-bottom="true"] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 24px), transparent 100%);
+}
+
+.vtl-agent-thought-scroll[data-clipped-top="true"] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+}
+
+.vtl-agent-thought-scroll[data-clipped-top="true"][data-clipped-bottom="true"] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 14px, #000 calc(100% - 24px), transparent 100%);
+}
+
+.vtl-agent-thought-detail .vtl-agent-markdown {
+  margin: 0;
+  color: inherit;
+  font-size: 14px;
+}
+
+.vtl-agent-thought-detail .vtl-agent-markdown :where(p, h3, h4, li, td, th) {
+  color: inherit;
+}

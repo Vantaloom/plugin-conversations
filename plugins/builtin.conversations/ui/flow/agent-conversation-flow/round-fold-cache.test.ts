@@ -1,0 +1,74 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
+import { MESSAGES, NS } from "../i18n"
+import { buildRoundGroups } from "./helpers"
+
+registerMessages(NS, MESSAGES, "builtin.conversations")
+
+type Ev = Parameters<typeof buildRoundGroups>[0][number]
+
+function round(n: number): Ev[] {
+  return [
+    { id: `u${n}`, kind: "user", title: `问题 ${n}`, createdAt: n * 1000 },
+    { id: `r${n}`, kind: "read", title: "a.ts", createdAt: n * 1000 + 100 },
+    { id: `t${n}`, kind: "tool", title: "ls", createdAt: n * 1000 + 200 },
+    { id: `a${n}`, kind: "assistant", title: `回复 ${n}`, createdAt: n * 1000 + 300 },
+  ] as Ev[]
+}
+
+test("已结束的轮：事件没变时折叠结果原样复用（对象身份不变），改了哪一轮只重折那一轮", () => {
+  const events = [...round(1), ...round(2), ...round(3)]
+  const finals = new Set(["a1", "a2", "a3"])
+  const first = buildRoundGroups(events, finals)
+  const second = buildRoundGroups([...events], finals)
+  assert.equal(first.length, second.length)
+  first.forEach((event, i) => assert.equal(second[i], event))
+
+  // 改第二轮的一条事件：第二轮重折（新对象），第一、三轮照旧复用。
+  const changed = events.map((event) => (event.id === "t2" ? { ...event, title: "ls -la" } : event))
+  const third = buildRoundGroups(changed, finals)
+  const group = (out: Ev[], id: string) => out.find((event) => event.id === `roundgroup-${id}`)
+  assert.equal(group(third, "u1"), group(first, "u1"))
+  assert.equal(group(third, "u3"), group(first, "u3"))
+  assert.notEqual(group(third, "u2"), group(first, "u2"))
+  assert.equal(group(third, "u2")?.groupedEvents?.find((event) => event.id === "t2")?.title, "ls -la")
+})
+
+test("懒加载进来的历史轮子事件走传入的显示管线（审批、过滤和主列表一致）", () => {
+  const skeleton = {
+    id: "lazy-u9",
+    kind: "roundgroup",
+    title: "",
+    lazyRoundId: "u9",
+    durationMs: 3000,
+    createdAt: 9000,
+    groupedEvents: [
+      { id: "ap9", kind: "approval", title: "Execute Supervised Command", status: "done", createdAt: 9100 },
+      { id: "t9", kind: "tool", title: "ls", createdAt: 9200 },
+    ],
+  } as Ev
+  const events = [
+    { id: "u9", kind: "user", title: "问题 9", createdAt: 9000 },
+    skeleton,
+    { id: "a9", kind: "assistant", title: "回复 9", createdAt: 9300 },
+  ] as Ev[]
+  const prepareLoaded = (list: readonly Ev[]) => list.filter((event) => event.kind !== "approval")
+  const out = buildRoundGroups(events, new Set(["a9"]), undefined, { prepareLoaded })
+  const group = out.find((event) => event.kind === "roundgroup")
+  assert.deepEqual(
+    group?.groupedEvents?.map((event) => event.id),
+    ["t9"]
+  )
+})
+
+test("最终回复的位置变了（新的一轮开始、上一轮收尾）也重折", () => {
+  const events = [...round(7)]
+  const before = buildRoundGroups(events, new Set())
+  const after = buildRoundGroups([...events], new Set(["a7"]))
+  assert.notDeepEqual(
+    before.map((event) => event.kind),
+    after.map((event) => event.kind)
+  )
+})

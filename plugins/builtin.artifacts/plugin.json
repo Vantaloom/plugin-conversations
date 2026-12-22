@@ -1,0 +1,24 @@
+{
+  "id": "builtin.artifacts",
+  "name": "产物",
+  "summary": "智能体交付的文件",
+  "description": "智能体用来交付文件的工具，交付的文件显示在对话里。",
+  "locked": false,
+  "defaultEnabled": true,
+  "program": "conversations",
+  "grants": [
+    "tool-approval"
+  ],
+  "routes": [],
+  "provides": [
+    "harness.capability.artifacts"
+  ],
+  "inject": [
+    "conversations"
+  ],
+  "optionalInject": [
+    "workspaceFiles",
+    "harness",
+    "loomnet"
+  ]
+}

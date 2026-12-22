@@ -1,0 +1,52 @@
+{
+  "id": "builtin.session-files",
+  "name": "会话文件夹",
+  "summary": "附件、草稿和文件历史",
+  "description": "每个会话的附件和草稿文件夹，以及回退对话时用来恢复文件的历史版本。",
+  "locked": true,
+  "defaultEnabled": true,
+  "program": "conversations",
+  "routes": [
+    "/vantaloom.plugins.session_files.v1.SessionFilesService/",
+    "/vantaloom.plugins.session_files.v1.FileHistoryService/"
+  ],
+  "access": {
+    "/vantaloom.plugins.session_files.v1.FileHistoryService/BeginRunSnapshot": [
+      "conversation-rollback",
+      "run-snapshots"
+    ],
+    "/vantaloom.plugins.session_files.v1.FileHistoryService/FinishRunSnapshot": [
+      "conversation-rollback",
+      "run-snapshots"
+    ],
+    "/vantaloom.plugins.session_files.v1.FileHistoryService/CancelRunSnapshot": [
+      "conversation-rollback",
+      "run-snapshots"
+    ],
+    "/vantaloom.plugins.session_files.v1.FileHistoryService/PlanFileRollback": [
+      "conversation-rollback"
+    ],
+    "/vantaloom.plugins.session_files.v1.FileHistoryService/ApplyFileRollback": [
+      "conversation-rollback"
+    ],
+    "/vantaloom.plugins.session_files.v1.FileHistoryService/UndoFileRollback": [
+      "conversation-rollback"
+    ],
+    "/vantaloom.plugins.session_files.v1.FileHistoryService/GetFileRollbackProgress": [
+      "conversation-rollback"
+    ]
+  },
+  "provides": [
+    "session.files",
+    "session.file-history",
+    "storage.usage.session-files"
+  ],
+  "optionalInject": [
+    "conversations",
+    "jev"
+  ],
+  "frontend": {
+    "entry": "web/index.mjs",
+    "css": "web/style.css"
+  }
+}

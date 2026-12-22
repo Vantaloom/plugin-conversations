@@ -1,0 +1,12 @@
+{
+  "id": "builtin.composer-mascot",
+  "name": "桌宠",
+  "summary": "输入框角上的桌宠",
+  "description": "输入框角上的桌宠，点它会动一下。",
+  "locked": false,
+  "defaultEnabled": true,
+  "frontend": {
+    "entry": "web/index.mjs",
+    "css": "web/style.css"
+  }
+}

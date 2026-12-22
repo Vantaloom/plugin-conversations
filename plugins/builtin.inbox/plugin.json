@@ -1,0 +1,12 @@
+{
+  "id": "builtin.inbox",
+  "name": "收件箱",
+  "summary": "等你处理的事都在这里",
+  "description": "把各个会话里等你确认、回答的事收到一处，输入框上方也会提示别的会话有新消息。",
+  "locked": false,
+  "defaultEnabled": true,
+  "frontend": {
+    "entry": "web/index.mjs",
+    "css": "web/style.css"
+  }
+}

@@ -1,0 +1,503 @@
+/* 对话流里其余的行样式（上限卡、压缩分隔、文件列表、视图、Mermaid / 图表、代码…，几个行插件共用；core.conversation-flow）。从 app/conversation.css 按原顺序切出来。 */
+
+.vtl-agent-limit-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-xl);
+  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
+  background: color-mix(in srgb, var(--foreground) 3%, transparent);
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+}
+
+.vtl-agent-limit-title {
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+  font-weight: 500;
+}
+
+.vtl-agent-limit-detail {
+  color: color-mix(in srgb, var(--foreground) 48%, transparent);
+}
+
+.vtl-agent-limit-continue {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.vtl-agent-compression-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 8px;
+}
+
+.vtl-agent-compression-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--foreground) 18%, transparent) 20%,
+    color-mix(in srgb, var(--foreground) 18%, transparent) 80%,
+    transparent
+  );
+}
+
+.vtl-agent-compression-label {
+  flex-shrink: 0;
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  font-weight: 500;
+  color: color-mix(in srgb, var(--foreground) 56%, transparent);
+  padding: 2px 10px;
+  border: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+  border-radius: 999px;
+}
+
+.vtl-agent-compression-detail {
+  font-size: var(--font-size-caption);
+  line-height: var(--line-height-caption);
+  color: color-mix(in srgb, var(--foreground) 40%, transparent);
+  text-align: center;
+  margin-bottom: 8px;
+}
+
+.vtl-agent-compression-divider[data-status="running"] .vtl-agent-compression-label {
+  color: color-mix(in srgb, var(--foreground) 64%, transparent);
+  border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  animation: vtl-agent-compression-pulse 1.6s ease-in-out infinite;
+}
+
+.vtl-agent-compression-spinner {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--foreground) 24%, transparent);
+  border-top-color: color-mix(in srgb, var(--foreground) 64%, transparent);
+  animation: vtl-agent-compression-spin 0.7s linear infinite;
+}
+
+.vtl-agent-compression-divider[data-status="failed"] .vtl-agent-compression-label {
+  color: color-mix(in srgb, var(--destructive, #d44) 72%, var(--foreground));
+  border-color: color-mix(in srgb, var(--destructive, #d44) 32%, transparent);
+}
+
+.vtl-agent-stream-fade-text {
+  opacity: 0.72;
+}
+
+.vtl-agent-read-file-list button,
+.vtl-agent-read-file-list button span,
+.vtl-agent-subagent-call .vtl-agent-markdown {
+  margin: 0;
+  color: color-mix(in srgb, var(--foreground) 58%, transparent);
+  font-size: 12px;
+}
+
+.vtl-agent-subagent-call .vtl-agent-markdown p {
+  margin-bottom: 5px;
+}
+
+.vtl-agent-plain-change-counts {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+  font-size: 12px;
+  font-style: normal;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--foreground) 48%, transparent);
+}
+
+.vtl-agent-plain-change-counts b {
+  font-weight: 500;
+}
+
+.vtl-agent-plain-change-counts b[data-kind="add"] {
+  color: color-mix(in srgb, #36d780 84%, var(--foreground) 16%);
+}
+
+.vtl-agent-plain-change-counts b[data-kind="delete"] {
+  color: color-mix(in srgb, #f05c5c 84%, var(--foreground) 16%);
+}
+
+/* 行里的链接（读取 / 编辑行的文件名 → 侧边开文件；编辑行的 +N −M → 侧边看 diff）：长得和行文字一样，悬停各自出下划线。 */
+.vtl-agent-line-link {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-underline-offset: 3px;
+}
+
+.vtl-agent-line-link:hover,
+.vtl-agent-line-link:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
+.vtl-agent-plain-change-counts.vtl-agent-line-link {
+  margin-left: 8px;
+  font-size: 12px;
+  vertical-align: baseline;
+}
+
+.vtl-agent-monitor .vtl-agent-tool-result[data-kind="shell"] {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+@media (prefers-reduced-motion: reduce) {
+.animate-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+.vtl-chip-in {
+  animation: vtl-chip-in var(--motion-duration-quick)
+    var(--motion-ease-smooth-out);
+}
+
+.vtl-press {
+  transition:
+    transform var(--motion-duration-instant) var(--motion-ease-smooth-out),
+    color var(--motion-duration-quick) ease-out,
+    background-color var(--motion-duration-quick) ease-out,
+    border-color var(--motion-duration-quick) ease-out,
+    opacity var(--motion-duration-quick) ease-out,
+    box-shadow var(--motion-duration-quick) ease-out;
+}
+
+.vtl-press:active:not(:disabled, [aria-disabled="true"]) {
+  transform: scale(0.96);
+}
+
+.vtl-pop-in {
+  animation: vtl-pop-in var(--motion-duration-enter) var(--motion-ease-spring)
+    both;
+}
+
+.vtl-agent-markdown code[data-machine-path]::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 5px;
+  border-radius: 9999px;
+  background: var(--info);
+  vertical-align: middle;
+  transform: translateY(-1px);
+}
+
+.vtl-disclosure {
+  transition: transform var(--motion-duration-quick)
+    var(--motion-ease-smooth-out);
+}
+
+.vtl-disclosure[data-open="true"] {
+  transform: rotate(90deg);
+}
+
+img:not([draggable="true"]):not(.vtl-agent-markdown img) {
+  -webkit-user-drag: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+.vtl-press:active,
+  .vtl-card-hover:hover,
+  .vtl-card-hover:active,
+  .vtl-nudge:hover [data-nudge] {
+    transform: none;
+  }
+}
+
+/* 交互视图（flow-rows-views/interactive-view.tsx）限宽到与汇报卡（report-card.tsx 的 min(640px,96%)）同一个值，
+   两种汇报并排出现时才不会一宽一窄。 */
+.vtl-flow-view {
+  max-width: min(640px, 96%);
+  min-width: 0;
+}
+
+.vtl-mermaid-source {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: var(--radius-xl);
+  background: var(--vtl-faint);
+  color: var(--vtl-dim);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.vtl-mermaid-fallback {
+  margin: 0;
+  max-width: 100%;
+}
+
+.vtl-mermaid-fallback-label {
+  margin: 0 0 4px;
+  color: var(--vtl-dim);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.vtl-mermaid-svg {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.vtl-mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.vtl-chart .flint,
+.vtl-view .flint {
+  margin: 2px 0 12px;
+}
+
+.vtl-chart .grid {
+  stroke: var(--vtl-line);
+}
+
+.vtl-chart .flint-legend .it {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.vtl-mermaid {
+  margin: 0 0 8px;
+  overflow-x: auto;
+}
+
+.vtl-view-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  color: var(--vtl-dim);
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.vtl-view-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--motion-duration-quick) ease, background-color var(--motion-duration-quick) ease;
+}
+
+.vtl-view-pin svg {
+  width: 11px;
+  height: 11px;
+}
+
+.vtl-flow-view:hover .vtl-view-pin,
+.vtl-view-pin:focus-visible {
+  opacity: 1;
+}
+
+.vtl-view-pin:hover {
+  background: var(--vtl-faint);
+}
+
+@media (hover: none) {
+.vtl-view-pin {
+    opacity: 1;
+  }
+}
+
+.vtl-agent-markdown pre,
+.vtl-md-table-scroll,
+.vtl-agent-markdown-math,
+.vtl-shell-output,
+.vtl-approval-command,
+.vtl-mcp-code,
+.vtl-code,
+.vtl-table-wrap,
+.vtl-mermaid-svg,
+.vtl-chart,
+.vtl-mermaid,
+.vtl-diff {
+  overscroll-behavior-x: none;
+}
+
+@keyframes agent-flow-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes agent-stream-soft-appear {
+  from {
+    opacity: 0.72;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes agent-subagent-pulse {
+  from {
+    opacity: 0.42;
+    transform: translateY(-2px) scale(0.82);
+  }
+
+  to {
+    opacity: 0.92;
+    transform: translateY(-2px) scale(1);
+  }
+}
+
+@keyframes vtl-agent-compression-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes vtl-agent-compression-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes vtl-agent-mail-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@keyframes vtl-chip-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes vtl-ctx-check-in {
+  from {
+    opacity: 0;
+    translate: 10px 0;
+    scale: 0.6;
+  }
+}
+
+@keyframes vtl-ctx-check-out {
+  to {
+    opacity: 0;
+    translate: 10px 0;
+    scale: 0.6;
+  }
+}
+
+@keyframes vtl-ctx-seg-in {
+  from {
+    padding-right: 0;
+    background-color: transparent;
+  }
+}
+
+@keyframes vtl-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vtl-jump-flash-fade {
+  0% {
+    background: color-mix(in srgb, var(--foreground) 9%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@keyframes vtl-note-peek-in {
+  from {
+    opacity: 0.4;
+    clip-path: inset(var(--peek-from-top, 0px) 0 var(--peek-from-bottom, 0px) 0 round var(--radius-2xl));
+  }
+
+  to {
+    opacity: 1;
+    clip-path: inset(-24px -24px -24px -24px round var(--radius-2xl));
+  }
+}
+
+@keyframes vtl-note-peek-out {
+  from {
+    opacity: 1;
+    clip-path: inset(-24px -24px -24px -24px round var(--radius-2xl));
+  }
+
+  to {
+    opacity: 0;
+    clip-path: inset(var(--peek-from-top, 0px) 0 var(--peek-from-bottom, 0px) 0 round var(--radius-2xl));
+  }
+}
+
+@keyframes vtl-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes vtl-shiny-sweep {
+  from {
+    background-position: 170% 0;
+  }
+  to {
+    background-position: -70% 0;
+  }
+}

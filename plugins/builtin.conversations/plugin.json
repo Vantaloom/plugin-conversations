@@ -1,0 +1,28 @@
+{
+  "id": "builtin.conversations",
+  "name": "对话",
+  "summary": "会话列表、对话流和输入框",
+  "description": "会话与消息的存储，左侧的会话列表，对话流，输入框，智能体的提问和确认，会话设置，存储占用。",
+  "locked": true,
+  "defaultEnabled": true,
+  "program": "conversations",
+  "routes": [
+    "/vantaloom.plugins.conversations.v1.ConversationsService/"
+  ],
+  "access": {
+    "/vantaloom.plugins.conversations.v1.ConversationsService/ManageTimeline": [
+      "conversation-rollback"
+    ]
+  },
+  "provides": [
+    "conversations",
+    "storage.usage.conversations"
+  ],
+  "optionalInject": [
+    "session.files"
+  ],
+  "frontend": {
+    "entry": "web/index.mjs",
+    "css": "web/style.css"
+  }
+}

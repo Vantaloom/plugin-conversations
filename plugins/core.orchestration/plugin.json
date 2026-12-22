@@ -1,0 +1,20 @@
+{
+  "id": "core.orchestration",
+  "name": "会话调度",
+  "summary": "会话之间派活与协作",
+  "description": "让智能体给别的会话派活、等结果，也能跨机器。",
+  "locked": true,
+  "defaultEnabled": true,
+  "program": "conversations",
+  "routes": [],
+  "provides": [
+    "harness.capability.orchestration"
+  ],
+  "inject": [
+    "conversations",
+    "acp-host"
+  ],
+  "optionalInject": [
+    "loomnet"
+  ]
+}
