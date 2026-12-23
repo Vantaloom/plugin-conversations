@@ -184,7 +184,18 @@ export function InputRequestCard({
         <Button type="button" size="sm" variant="outline" onClick={() => decide("reject")}>
           {_t("action.reject")}
         </Button>
-        <Button type="button" size="sm" onClick={() => decide("approve")}>
+        <Button
+          type="button"
+          size="sm"
+          onKeyDown={(event) => {
+            // 焦点移到按钮后，浏览器仍会把 Enter 转成一次点击。
+            if (highRisk && event.key === "Enter") {
+              event.preventDefault()
+              event.stopPropagation()
+            }
+          }}
+          onClick={() => decide("approve")}
+        >
           {_t("action.approve")}
           {highRisk ? null : <Kbd className="h-4 bg-primary-foreground/15 text-primary-foreground/80">Enter</Kbd>}
         </Button>
