@@ -5,6 +5,7 @@ import * as React from "react"
 import { CheckIcon } from "lucide-react"
 
 import { Button } from "@vantaloom/ui/components/button"
+import { Input } from "@vantaloom/ui/components/input"
 import { Kbd } from "@vantaloom/ui/components/kbd"
 import { toast } from "@vantaloom/ui/components/sonner"
 import { cn } from "@vantaloom/ui/lib/utils"
@@ -82,7 +83,7 @@ export function QuestionCardBody({ conversationId, request, onDone, client }: In
     />
   )
 
-  // 和审批卡同一排法：题目与选项直接在卡里（不再套一层灰底），最后一行是「提交 · 跳过 · 其他答案（占满剩余宽度）」；
+  // 和审批卡同一排法：题目与选项直接在卡里（不再套一层灰底），最后一行是「其他答案（占满剩余宽度）· 跳过 · 提交」；
   // 多题时一题一块、块间一条分隔线，每题的「其他答案」跟在它的选项后面。
   return (
     <div className="flex flex-col">
@@ -99,14 +100,14 @@ export function QuestionCardBody({ conversationId, request, onDone, client }: In
         ))}
       </div>
       <div className="flex min-w-0 items-center gap-1.5 px-1 pb-0.5 pt-1.5">
+        {single?.allowCustom ? customOf(single, "flex-1") : <span className="flex-1" />}
+        <Button type="button" size="sm" variant="outline" onClick={skip}>
+          {_t("action.skip")}
+        </Button>
         <Button type="button" size="sm" disabled={!canSubmit} onClick={submit}>
           {_t("action.submit")}
           <Kbd className="h-4 bg-primary-foreground/15 text-primary-foreground/80">Enter</Kbd>
         </Button>
-        <Button type="button" size="sm" variant="outline" onClick={skip}>
-          {_t("action.skip")}
-        </Button>
-        {single?.allowCustom ? customOf(single, "flex-1") : null}
       </div>
     </div>
   )
@@ -138,19 +139,18 @@ function QuestionBlock({
           {q.options?.map((option) => {
             const on = selected.includes(option.label)
             const button = (
-              <button
+              <Button
                 key={option.label}
                 type="button"
+                size="sm"
+                variant="outline"
                 aria-pressed={on}
                 onClick={() => onToggle(option.label)}
-                className={cn(
-                  "vtl-press flex h-7 items-center gap-1 rounded-lg border px-2.5 text-label outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/40",
-                  on ? "border-primary/60 bg-primary/10 text-foreground" : "border-border bg-background text-foreground/85 hover:bg-muted"
-                )}
+                className={cn("font-normal", on && "border-primary/60 bg-primary/10 hover:bg-primary/15 dark:border-primary/60 dark:bg-primary/10 dark:hover:bg-primary/15")}
               >
-                {on ? <CheckIcon className="size-3.5" aria-hidden /> : null}
+                {on ? <CheckIcon aria-hidden /> : null}
                 {option.label}
-              </button>
+              </Button>
             )
             return option.description ? (
               <Hint key={option.label} label={option.description} side="top">
@@ -183,7 +183,7 @@ function CustomAnswer({
 }) {
   const _t = useT(NS)
   return (
-    <input
+    <Input
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
@@ -194,10 +194,7 @@ function CustomAnswer({
       }}
       placeholder={q.options && q.options.length > 0 ? _t("custom.other") : _t("custom.answer")}
       aria-label={q.question}
-      className={cn(
-        "h-7 min-w-0 rounded-lg border border-border bg-background px-2.5 text-label text-foreground outline-none transition-colors duration-150 placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30",
-        className
-      )}
+      className={cn("h-7", className)}
     />
   )
 }

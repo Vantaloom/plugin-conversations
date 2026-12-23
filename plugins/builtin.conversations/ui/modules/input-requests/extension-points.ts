@@ -31,6 +31,10 @@ export interface InputRequest {
   bodyKind: "shell" | "text"
   /** 标题行后面的一句（命令的目的、工具名），可空。 */
   caption?: string
+  /** 为什么要用户决定，可能很长：在原文下面整段写出来，不截断。 */
+  reason?: string
+  /** 高风险：卡上标出来，不抢焦点，也不能按 Enter 同意。 */
+  highRisk?: boolean
   /**
    * 到点自动处理：卡片上倒数，到点由后端按 action 处理——approve / reject（审批设置的倒计时）、expire（提问的时限：
    * 开始作答前到点就作废）。

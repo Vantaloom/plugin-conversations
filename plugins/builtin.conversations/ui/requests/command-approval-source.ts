@@ -7,6 +7,7 @@ import type { AgentConversationFlowEvent } from "../modules/conversation-flow/ap
 import { t } from "@vantaloom/plugin-sdk/shared/i18n"
 
 import type { InputRequest, InputRequestDecision, InputRequestSource } from "../modules/input-requests/extension-points"
+import { isHighRiskApproval } from "./approval-risk"
 import { NS } from "./i18n"
 import { firstLine } from "./pending-select"
 
@@ -25,6 +26,9 @@ export function approvalEventToRequest(event: AgentConversationFlowEvent): Input
     a?.deadlineUnixMs && (a.timeoutAction === "approve" || a.timeoutAction === "reject" || a.timeoutAction === "ai")
       ? { atMs: a.deadlineUnixMs, action: a.timeoutAction }
       : undefined
+  const highRisk = isHighRiskApproval(a)
+  // 自动审批要的卡（护栏窗口、预筛交人工）带它的理由。
+  const reason = a?.gateReason?.trim()
   const payload: ApprovalPayload = { plan: (a as { acpKind?: string } | undefined)?.acpKind === "switch_mode" }
   const command = event.approval?.command?.trim()
   if (command) {
@@ -33,8 +37,9 @@ export function approvalEventToRequest(event: AgentConversationFlowEvent): Input
       target: approvalId,
       body: command,
       bodyKind: "shell",
-      // 自动审批要的卡（护栏窗口、预筛交人工）带它的理由；平常的卡写智能体说的目的。
-      caption: event.approval?.gateReason?.trim() || event.approval?.purpose?.trim() || undefined,
+      caption: event.approval?.purpose?.trim() || undefined,
+      reason: reason || undefined,
+      highRisk,
       deadline,
       payload,
     }
@@ -42,7 +47,18 @@ export function approvalEventToRequest(event: AgentConversationFlowEvent): Input
   const body = event.approval?.summary?.trim() || event.detail?.trim() || event.title.trim()
   // 计划确认的标题是智能体的工具名（Claude Code 的 ExitPlanMode）：卡上写「确认计划」，不露工具名。
   const caption = payload.plan ? t(NS, "caption.plan") : event.title.trim() || undefined
-  return { id: event.id, target: approvalId, body, bodyKind: "text", caption, deadline, payload }
+  return {
+    id: event.id,
+    target: approvalId,
+    body,
+    bodyKind: "text",
+    caption,
+    // 没有命令的卡，原文写的就是理由，不重复一遍。
+    reason: reason && reason !== body ? reason : undefined,
+    highRisk,
+    deadline,
+    payload,
+  }
 }
 
 export function createCommandApprovalSource(

@@ -1,11 +1,13 @@
-// 「需要你的输入」卡：标题行（右上角倒计时、几条里的第几条与左右箭头）→ 原文（默认 4 行，点一下拉长到固定高度
-// 可滚动，再点缩回）→ 同意 / 拒绝 + 附言。附言框里按 Enter = 同意（同意钮上的键帽就是说这个）；Shift+Enter 不拦。
-// 卡里按 ← → 切换上一条 / 下一条（附言框里有字时留给光标移动）。
+// 「需要你的输入」卡：标题行（右上角高风险标记、倒计时、几条里的第几条与左右箭头）→ 原文（默认 4 行，点一下拉长到固定
+// 高度可滚动，再点缩回）→ 理由（整段写出来）→ 附言 + 拒绝 / 同意。附言框里按 Enter = 同意（同意钮上的键帽就是说这个）；
+// Shift+Enter 不拦。高风险的不抢焦点，也不能按 Enter 同意。卡里按 ← → 切换上一条 / 下一条（附言框里有字时留给光标移动）。
 
 import * as React from "react"
 import { BotIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
 
+import { Badge } from "@vantaloom/ui/components/badge"
 import { Button } from "@vantaloom/ui/components/button"
+import { Input } from "@vantaloom/ui/components/input"
 import { Kbd } from "@vantaloom/ui/components/kbd"
 import { cn } from "@vantaloom/ui/lib/utils"
 import { ShellCommandText } from "../modules/conversation-flow/api"
@@ -32,7 +34,7 @@ export function InputRequestCard({
   request: InputRequest
   /** 子代理会话的请求：子代理的名字（标题行标出来）。 */
   origin?: string
-  /** 来源自带的卡片内容；不给 = 默认的原文 + 同意 / 拒绝 + 附言。 */
+  /** 来源自带的卡片内容；不给 = 默认的原文 + 理由 + 附言、拒绝 / 同意。 */
   Body?: React.ComponentType<InputRequestBodyProps>
   /** 这是第几条（从 1 起）；只有一条时不显示计数与箭头。 */
   position: number
@@ -50,11 +52,13 @@ export function InputRequestCard({
   const noteRef = React.useRef<HTMLInputElement>(null)
   const overflows = useCollapsedOverflow(bodyRef, expanded, request.body)
 
+  const highRisk = request.highRisk === true
   // 新请求出现时，焦点不在任何输入处（没在打字）就落到附言框，按 Enter 即可同意；正在输入框里打字时不抢焦点。
   React.useEffect(() => {
+    if (highRisk) return
     const active = document.activeElement
     if (!active || active === document.body) noteRef.current?.focus({ preventScroll: true })
-  }, [request.id])
+  }, [request.id, highRisk])
 
   const decide = (decision: "approve" | "reject") => {
     onDone()
@@ -89,9 +93,12 @@ export function InputRequestCard({
           </Hint>
         ) : null}
         {request.caption ? (
-          <span className="min-w-0 truncate text-label text-muted-foreground">{request.caption}</span>
+          <Hint label={request.caption} side="top">
+            <span className="min-w-0 truncate text-label text-muted-foreground">{request.caption}</span>
+          </Hint>
         ) : null}
         <span className="flex-1" />
+        {highRisk ? <Badge variant="destructive">{_t("risk.high")}</Badge> : null}
         {request.deadline ? <Countdown deadline={request.deadline} /> : null}
         {total > 1 ? (
           <span className="flex shrink-0 items-center gap-0.5">
@@ -154,28 +161,33 @@ export function InputRequestCard({
         ) : null}
       </div>
 
+      {request.reason ? (
+        <p data-slot="input-request-reason" className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words px-2.5 pt-1.5 text-sm text-muted-foreground">
+          {request.reason}
+        </p>
+      ) : null}
+
       <div className="flex min-w-0 items-center gap-1.5 px-1 pb-0.5 pt-1.5">
-        <Button type="button" size="sm" onClick={() => decide("approve")}>
-          {_t("action.approve")}
-          <Kbd className="h-4 bg-primary-foreground/15 text-primary-foreground/80">Enter</Kbd>
-        </Button>
-        <Button type="button" size="sm" variant="outline" onClick={() => decide("reject")}>
-          {_t("action.reject")}
-        </Button>
-        <input
+        <Input
           ref={noteRef}
           value={note}
           onChange={(event) => setNote(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault()
-              decide("approve")
-            }
+            if (highRisk || event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            decide("approve")
           }}
           placeholder={_t("note.placeholder")}
           aria-label={_t("note.placeholder")}
-          className="h-7 min-w-0 flex-1 rounded-lg border border-border bg-background px-2.5 text-label text-foreground outline-none transition-colors duration-150 placeholder:text-muted-foreground/60 focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+          className="h-7 flex-1"
         />
+        <Button type="button" size="sm" variant="outline" onClick={() => decide("reject")}>
+          {_t("action.reject")}
+        </Button>
+        <Button type="button" size="sm" onClick={() => decide("approve")}>
+          {_t("action.approve")}
+          {highRisk ? null : <Kbd className="h-4 bg-primary-foreground/15 text-primary-foreground/80">Enter</Kbd>}
+        </Button>
       </div>
       </>
       )}

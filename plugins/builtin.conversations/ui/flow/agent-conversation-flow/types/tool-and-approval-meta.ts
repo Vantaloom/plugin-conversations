@@ -63,8 +63,12 @@ export type AgentConversationFlowApprovalRequest = {
   command?: string
   purpose?: string
   summary?: string
+  /** 工具自己声明的风险级（system_exec / destructive / external_network……）。 */
   risk?: string
+  /** 自动审批的分类（risky / dangerous……）；它没看过时按工具声明的风险级粗分。 */
   classification?: string
+  /** 自动审批在这次调用里找到的风险因素；没有这一项 = 它没看过。 */
+  riskFactors?: string[]
   decisionNote?: string
   /** 审批设置开了倒计时：到这个时刻还没回应就按 timeoutAction 自动决定。 */
   deadlineUnixMs?: number

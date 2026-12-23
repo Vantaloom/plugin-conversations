@@ -84,24 +84,22 @@ func (h *Handler) delegateGateWithSummary(ctx context.Context, def harness.ToolD
 		// Approval mode without a working gate plugin: the plain card — every risky call still needs a person.
 		return h.awaitToolApproval(ctx, def, req, fallbackSummary)
 	}
-	return h.applyGateResponse(ctx, def, req, res.Msg.GetOutcome(), res.Msg.GetResultText(), res.Msg.GetHumanCard(), fallbackSummary)
-}
-
-func (h *Handler) applyGateResponse(ctx context.Context, def harness.ToolDefinition, req harness.InvokeRequest, outcome aav1.GateOutcome, text string, card *aav1.HumanCard, fallbackSummary string) (harness.ApprovalVerdict, error) {
-	switch outcome {
+	switch res.Msg.GetOutcome() {
 	case aav1.GateOutcome_GATE_OUTCOME_EXECUTE:
 		return harness.ApprovalVerdict{Approved: true}, nil
 	case aav1.GateOutcome_GATE_OUTCOME_NEEDS_HUMAN:
-		return h.gateCard(ctx, def, req, card, fallbackSummary)
+		return h.gateCard(ctx, def, req, res.Msg, fallbackSummary)
 	default:
-		return harness.ApprovalVerdict{ResultText: text}, nil
+		return harness.ApprovalVerdict{ResultText: res.Msg.GetResultText()}, nil
 	}
 }
 
 // gateCard shows the card auto-approval asked for and hands the answer back for the final decision.
-func (h *Handler) gateCard(ctx context.Context, def harness.ToolDefinition, req harness.InvokeRequest, card *aav1.HumanCard, fallbackSummary string) (harness.ApprovalVerdict, error) {
+func (h *Handler) gateCard(ctx context.Context, def harness.ToolDefinition, req harness.InvokeRequest, decision *aav1.DecideToolCallResponse, fallbackSummary string) (harness.ApprovalVerdict, error) {
+	card := decision.GetHumanCard()
 	out, settle, cardErr := h.showApprovalCard(ctx, def, req, fallbackSummary, &gateCard{
 		reason: card.GetReason(), waitSeconds: card.GetWaitSeconds(), timeoutAction: card.GetTimeoutAction(),
+		record: decision.GetRecord(),
 	})
 	resolve := &aav1.ResolveHumanCardRequest{Token: card.GetToken(), Note: out.note, WaitedMs: uint32(out.waited.Milliseconds())}
 	switch {

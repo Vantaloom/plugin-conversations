@@ -137,7 +137,7 @@ func TestGateCardCountdownIsHandedBack(t *testing.T) {
 		decide: func(*aav1.DecideToolCallRequest) (*aav1.DecideToolCallResponse, error) {
 			return &aav1.DecideToolCallResponse{Outcome: aav1.GateOutcome_GATE_OUTCOME_NEEDS_HUMAN, HumanCard: &aav1.HumanCard{
 				Reason: "安全护栏：命令含风险因素。1 秒内可拒绝，超时将自动放行。", WaitSeconds: 1, TimeoutAction: "approve", Token: "gate-1",
-			}}, nil
+			}, Record: &aav1.GateRecord{Safety: "risky", RiskFactors: []string{"force_flag"}}}, nil
 		},
 		resolve: func(r *aav1.ResolveHumanCardRequest) *aav1.ResolveHumanCardResponse {
 			if r.GetTimedOut() {
@@ -152,11 +152,13 @@ func TestGateCardCountdownIsHandedBack(t *testing.T) {
 
 	var payload struct {
 		Approval struct {
-			Summary        string `json:"summary"`
-			GateReason     string `json:"gateReason"`
-			TimeoutAction  string `json:"timeoutAction"`
-			DeadlineUnixMs int64  `json:"deadlineUnixMs"`
-			Command        string `json:"command"`
+			Summary        string   `json:"summary"`
+			GateReason     string   `json:"gateReason"`
+			TimeoutAction  string   `json:"timeoutAction"`
+			DeadlineUnixMs int64    `json:"deadlineUnixMs"`
+			Command        string   `json:"command"`
+			Classification string   `json:"classification"`
+			RiskFactors    []string `json:"riskFactors"`
 		} `json:"approval"`
 	}
 	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
@@ -168,6 +170,10 @@ func TestGateCardCountdownIsHandedBack(t *testing.T) {
 	}
 	if payload.Approval.GateReason == "" || payload.Approval.TimeoutAction != "approve" || payload.Approval.DeadlineUnixMs == 0 || payload.Approval.Command != "git push --force" {
 		t.Fatalf("card payload: %+v", payload.Approval)
+	}
+	// What the gate found in the command, not the level the tool declares: the card tells high-risk calls apart by it.
+	if payload.Approval.Classification != "risky" || len(payload.Approval.RiskFactors) != 1 || payload.Approval.RiskFactors[0] != "force_flag" {
+		t.Fatalf("card risk: %+v", payload.Approval)
 	}
 	select {
 	case out := <-done:

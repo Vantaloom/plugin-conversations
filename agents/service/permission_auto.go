@@ -193,7 +193,7 @@ func (s *managedACPSession) answerInHostAutoMode(ctx context.Context, p acp.Requ
 	case aav1.GateOutcome_GATE_OUTCOME_EXECUTE:
 		return allowOnce(p.Options), nil
 	case aav1.GateOutcome_GATE_OUTCOME_NEEDS_HUMAN:
-		return s.answerGateCard(ctx, gctx, p, approvalID, evID, res.Msg.GetHumanCard()), nil
+		return s.answerGateCard(ctx, gctx, p, approvalID, evID, res.Msg), nil
 	default:
 		return s.rejectWithReason(ctx, p, res.Msg.GetResultText()), nil
 	}
@@ -290,7 +290,8 @@ func gateRejectionText(tool, reason string) string {
 
 // answerGateCard shows the card the gate asked for (the guardrail window: a countdown and what happens at zero) on the
 // host's own approval card, then lets auto-approval finish the decision.
-func (s *managedACPSession) answerGateCard(ctx, gctx context.Context, p acp.RequestPermissionParams, approvalID, evID string, card *aav1.HumanCard) acp.RequestPermissionResult {
+func (s *managedACPSession) answerGateCard(ctx, gctx context.Context, p acp.RequestPermissionParams, approvalID, evID string, decision *aav1.DecideToolCallResponse) acp.RequestPermissionResult {
+	card, rec := decision.GetHumanCard(), decision.GetRecord()
 	caption := s.approvalCaption(p.ToolCall)
 	s.mu.Lock()
 	roundID, runID := "", ""
@@ -319,6 +320,10 @@ func (s *managedACPSession) answerGateCard(ctx, gctx context.Context, p acp.Requ
 		info["summary"] = reason
 		info["gateReason"] = reason
 	}
+	factors := append([]string{}, rec.GetRiskFactors()...)
+	if rec.GetSafety() != "" && info != nil {
+		info["classification"], info["riskFactors"] = rec.GetSafety(), factors
+	}
 	var deadline <-chan time.Time
 	if wait := card.GetWaitSeconds(); wait > 0 {
 		timer := time.NewTimer(time.Duration(wait) * time.Second)
@@ -337,7 +342,8 @@ func (s *managedACPSession) answerGateCard(ctx, gctx context.Context, p acp.Requ
 	s.host.markPendingChanged()
 	metaBytes, _ := json.Marshal(map[string]any{
 		"approvalId":     approvalID,
-		"classification": "risky",
+		"classification": adapterkit.FirstNonEmpty(rec.GetSafety(), "risky"),
+		"riskFactors":    factors,
 		"toolName":       adapterkit.FirstNonEmpty(p.ToolCall.Kind, "acp_tool"),
 		"createdAt":      time.Now().UTC().Format(time.RFC3339),
 	})

@@ -13,6 +13,7 @@ import (
 
 	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
 	harnessv1 "vantaloom.dev/proto/gen/vantaloom/harness/v1"
+	aav1 "vantaloom.dev/proto/gen/vantaloom/plugins/auto_approval/v1"
 	convv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
 	"vantaloom.dev/sdk/go/acp"
 	"vantaloom.dev/sdk/go/harness"
@@ -57,6 +58,8 @@ type gateCard struct {
 	reason        string
 	waitSeconds   uint32
 	timeoutAction string
+	// record: what the gate found so far (the final safety and risk factors go on the card).
+	record *aav1.GateRecord
 }
 
 // cardOutcome is how a card ended (other than the run being stopped, which is an error).
@@ -108,6 +111,9 @@ func (h *Handler) showApprovalCard(ctx context.Context, def harness.ToolDefiniti
 	}
 
 	classification, factors := classificationForRisk(def.RiskLevel)
+	if gc != nil && gc.record.GetSafety() != "" {
+		classification, factors = gc.record.GetSafety(), append([]string{}, gc.record.GetRiskFactors()...)
+	}
 	cardSummary := summary
 	if gc != nil && strings.TrimSpace(gc.reason) != "" {
 		cardSummary = gc.reason
@@ -127,6 +133,9 @@ func (h *Handler) showApprovalCard(ctx context.Context, def harness.ToolDefiniti
 	}
 	if gc != nil && strings.TrimSpace(gc.reason) != "" {
 		approvalInfo["gateReason"] = cardSummary
+	}
+	if gc != nil && gc.record.GetSafety() != "" {
+		approvalInfo["riskFactors"] = factors
 	}
 	// Command tools: the composer's approval card shows the command line itself (and the agent's stated purpose).
 	if cmd, purpose := commandAndPurposeFromArgs(req.Arguments); cmd != "" {

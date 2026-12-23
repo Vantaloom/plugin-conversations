@@ -283,7 +283,7 @@ func TestHostAutoWindowCard(t *testing.T) {
 		return func(*aav1.DecideToolCallRequest) (*aav1.DecideToolCallResponse, error) {
 			return &aav1.DecideToolCallResponse{Outcome: aav1.GateOutcome_GATE_OUTCOME_NEEDS_HUMAN, HumanCard: &aav1.HumanCard{
 				Reason: "安全护栏：语义护栏判定存在风险。30 秒内可拒绝，超时将自动放行。", WaitSeconds: wait, TimeoutAction: action, Token: "gate-1",
-			}}, nil
+			}, Record: &aav1.GateRecord{Safety: "risky", RiskFactors: []string{"force_flag"}}}, nil
 		}
 	}
 	verdict := func(q *aav1.ResolveHumanCardRequest) *aav1.ResolveHumanCardResponse {
@@ -313,9 +313,13 @@ func TestHostAutoWindowCard(t *testing.T) {
 		s.mu.Lock()
 		info := s.approvals[apID].payload["approval"].(map[string]any)
 		gateReason, timeoutAction, deadline := info["gateReason"], info["timeoutAction"], info["deadlineUnixMs"]
+		safety, factors := info["classification"], info["riskFactors"]
 		s.mu.Unlock()
 		if gateReason == nil || timeoutAction != "approve" || deadline == nil {
 			t.Fatalf("card payload: %+v", info)
+		}
+		if f, _ := factors.([]string); safety != "risky" || len(f) != 1 || f[0] != "force_flag" {
+			t.Fatalf("card risk: %+v", info)
 		}
 		dres, err := h.DecideAcpApproval(context.Background(), connect.NewRequest(&acphostv1.DecideAcpApprovalRequest{
 			ConversationId: "c1", ApprovalId: apID, Decision: harnessv1.ApprovalDecisionKind_APPROVAL_DECISION_KIND_REJECT, Note: "别强推",
