@@ -271,7 +271,8 @@ function CompactionDetail({ event }: TraceDetailProps) {
       {info?.trigger ? (
         <TraceDetailSection label={_t("field.compactTrigger")}>
           <span className="text-body text-foreground">
-            {info.trigger === "auto" ? _t("compact.triggerAuto") : _t("compact.triggerManual")}
+            {/* 只有手动压缩报 manual；auto 之外还有智能体自己压缩时报的名字（codex、claude、overflow…）。 */}
+            {info.trigger === "manual" ? _t("compact.triggerManual") : _t("compact.triggerAuto")}
           </span>
         </TraceDetailSection>
       ) : null}
