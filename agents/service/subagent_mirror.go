@@ -121,6 +121,14 @@ func (s *managedACPSession) createSubagentMirrorRPC(parentToolCallID string) (*s
 		return nil, err
 	}
 	parent := parentRes.Msg.GetConversation()
+	var model string
+	if dispatch.Model == "" || strings.EqualFold(dispatch.Model, "inherit") {
+		model = parent.GetActiveModelId()
+	}
+	var roots []string
+	if dispatch.Workspace == "" || strings.EqualFold(dispatch.Workspace, "inherit") {
+		roots = parent.GetWorkspaceRoots()
+	}
 	created, err := s.host.convClient.CreateConversation(ctx, connect.NewRequest(&conversationsv1.CreateConversationRequest{
 		Meta:                 meta,
 		Title:                title,
@@ -132,6 +140,8 @@ func (s *managedACPSession) createSubagentMirrorRPC(parentToolCallID string) (*s
 		ProjectTitle:         parent.GetProjectTitle(),
 		ParentConversationId: s.conversationID,
 		ParentEventId:        parentEventID,
+		ActiveModelId:        model,
+		WorkspaceRoots:       roots,
 		ReadOnly:             true,
 		TrackMode:            parent.GetTrackMode(),
 	}))
@@ -424,6 +434,8 @@ type subagentDispatch struct {
 	Description string
 	Prompt      string
 	Background  bool
+	Model       string
+	Workspace   string
 }
 
 func parseSubagentDispatch(rawInput string) subagentDispatch {
@@ -444,5 +456,7 @@ func parseSubagentDispatch(rawInput string) subagentDispatch {
 		Description: str("description", "title", "name", "Role"),
 		Prompt:      str("prompt", "message", "task", "Prompt"),
 		Background:  bg,
+		Model:       str("model", "Model"),
+		Workspace:   str("workspace", "Workspace", "isolation"),
 	}
 }

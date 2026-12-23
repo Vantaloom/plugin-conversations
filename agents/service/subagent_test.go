@@ -51,7 +51,7 @@ func eventKinds(store *fullRelayConvStore, convID string) []string {
 func TestSubagentUpdatesMirrorIntoReadOnlyChild(t *testing.T) {
 	store := newFullRelayConvStore()
 	h := relayHandler(t, store)
-	store.convs["parent"] = &conversationsv1.ConversationItem{Id: "parent", Runtime: "claude-code", RuntimeName: "Claude Code"}
+	store.convs["parent"] = &conversationsv1.ConversationItem{Id: "parent", Runtime: "claude-code", RuntimeName: "Claude Code", ActiveModelId: "inherited", WorkspaceRoots: []string{"root"}}
 	ccProfile := ToolProfileFromDescriptor(&acphostv1.AgentRuntimeDescriptor{
 		ToolAssimilationRules: []*acphostv1.NativeToolAssimilationRule{{
 			NativeNames:      []string{"Agent"},
@@ -92,6 +92,9 @@ func TestSubagentUpdatesMirrorIntoReadOnlyChild(t *testing.T) {
 	child := childOf(store, "parent")
 	if child == nil {
 		t.Fatal("no mirror conversation was opened")
+	}
+	if child.GetActiveModelId() != "inherited" || strings.Join(child.GetWorkspaceRoots(), ",") != "root" {
+		t.Fatal("child lost inherited model or workspace")
 	}
 	if !child.GetReadOnly() || child.GetTitle() != "Explore the repo" || child.GetRuntime() != "claude-code" {
 		t.Fatalf("mirror record: readOnly=%v title=%q runtime=%q", child.GetReadOnly(), child.GetTitle(), child.GetRuntime())
