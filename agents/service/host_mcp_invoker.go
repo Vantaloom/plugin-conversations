@@ -103,6 +103,8 @@ func (m *harnessMCPInvoker) CallTool(ctx context.Context, tc acp.ToolCallContext
 	if !ok {
 		return acp.ToolCallResult{}, fmt.Errorf("tool %q is not mounted for this agent", name)
 	}
+	// The user already approved this very call when the agent asked (approved_calls.go).
+	approved := m.host.approvedCalls.use(tc.ConversationID, tc.ToolCallID, name, args)
 	activeMode, turnCtx, roundID := m.host.activeTurnInfo(tc.ConversationID)
 	var agentKind string
 	var readable []string
@@ -139,6 +141,7 @@ func (m *harnessMCPInvoker) CallTool(ctx context.Context, tc acp.ToolCallContext
 		WorkspaceRoots:  roots,
 		ToolName:        name,
 		ArgumentsJson:   argStr,
+		PreAuthorized:   approved,
 		ModeId:          activeMode,
 		RoundId:         roundID,
 		AgentKind:       agentKind,

@@ -51,10 +51,12 @@ func (h *Handler) delegatesGate(req harness.InvokeRequest) bool {
 }
 
 func (h *Handler) delegateGate(ctx context.Context, def harness.ToolDefinition, req harness.InvokeRequest) (harness.ApprovalVerdict, error) {
-	return h.delegateGateWithSummary(ctx, def, req, "")
+	return h.delegateGateWithSummary(ctx, def, req, "", "")
 }
 
-func (h *Handler) delegateGateWithSummary(ctx context.Context, def harness.ToolDefinition, req harness.InvokeRequest, fallbackSummary string) (harness.ApprovalVerdict, error) {
+// delegateGateWithSummary: command is set for an action whose name does not tell the gate that it runs one (ACP
+// terminal/create); the gate recognises Vantaloom's own command tools by name.
+func (h *Handler) delegateGateWithSummary(ctx context.Context, def harness.ToolDefinition, req harness.InvokeRequest, fallbackSummary, command string) (harness.ApprovalVerdict, error) {
 	if h.autoApproval == nil {
 		return harness.ApprovalVerdict{ResultText: autoModeUnavailableText}, nil
 	}
@@ -70,6 +72,7 @@ func (h *Handler) delegateGateWithSummary(ctx context.Context, def harness.ToolD
 		WorkspaceRoot:  req.WorkspaceRoot,
 		WorkspaceRoots: req.WorkspaceRoots,
 		RoundId:        req.RoundID,
+		Command:        command,
 	}))
 	if err != nil {
 		if ctx.Err() != nil {

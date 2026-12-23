@@ -115,6 +115,7 @@ func (s *managedACPSession) closeNow() {
 	if s.host.grants != nil {
 		s.host.grants.ClearConversation(s.conversationID)
 	}
+	s.host.approvedCalls.clearConversation(s.conversationID)
 	s.endAllSubagentMirrors()
 }
 

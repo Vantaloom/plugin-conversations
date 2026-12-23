@@ -305,6 +305,7 @@ func (s *managedACPSession) answerGateCard(ctx, gctx context.Context, p acp.Requ
 		toolKind:       p.ToolCall.Kind,
 		grantKind:      "exec",
 		grantTarget:    p.ToolCall.Title,
+		call:           p.ToolCall,
 		options:        p.Options,
 		decisionCh:     make(chan acp.ApprovalDecisionOutcome, 1),
 		payload:        approvalPayload(approvalID, p.ToolCall),

@@ -28,13 +28,24 @@ func (h *Handler) checkActionGrant(
 	detail string,
 	risk harnessv1.CapabilityRiskLevel,
 ) (bool, string, error) {
+	return h.requestActionGrant(ctx, conversationID, scopeKey, title, detail, risk, false)
+}
+
+// requestActionGrant is checkActionGrant; approved = the user already approved this very call when the agent asked
+// (approved_calls.go): the user's deny rules still apply, but nobody is asked again.
+func (h *Handler) requestActionGrant(
+	ctx context.Context,
+	conversationID, scopeKey, title, detail string,
+	risk harnessv1.CapabilityRiskLevel,
+	approved bool,
+) (bool, string, error) {
 	if h.harnessClient == nil {
 		return false, "core.harness is unavailable (fail-closed)", errors.New("core.harness is unavailable")
 	}
 	activeMode, turnCtx := h.activeTurnModeAndContext(conversationID)
 	callCtx, cancel := mergeTurnContext(ctx, turnCtx)
 	defer cancel()
-	res, err := h.harnessClient.CheckActionGrant(callCtx, connect.NewRequest(&harnessv1.CheckActionGrantRequest{
+	req := connect.NewRequest(&harnessv1.CheckActionGrantRequest{
 		Meta:           &commonv1.CommandMeta{TargetNodeId: "local"},
 		ConversationId: conversationID,
 		ScopeKey:       scopeKey,
@@ -42,7 +53,11 @@ func (h *Handler) checkActionGrant(
 		Detail:         detail,
 		RiskLevel:      risk,
 		ModeId:         activeMode,
-	}))
+	})
+	if approved {
+		req.Header().Set(node.HeaderHarnessStage2, "1")
+	}
+	res, err := h.harnessClient.CheckActionGrant(callCtx, req)
 	if err != nil {
 		return false, err.Error(), err
 	}
@@ -224,14 +239,16 @@ func (s *managedACPSession) registerClientHandlers() {
 			}
 			cwd = safeCwd
 		}
-		if !s.host.grants.ConsumeIfGranted(s.conversationID, "exec", p.Command) {
-			cmdDetail := strings.TrimSpace(strings.Join(append([]string{p.Command}, p.Args...), " "))
+		// What is approved, shown and reviewed is the whole command line, not the program alone.
+		commandLine := strings.TrimSpace(strings.Join(append([]string{p.Command}, p.Args...), " "))
+		if !s.host.grants.ConsumeIfGranted(s.conversationID, "exec", commandLine) {
+			detail, _ := json.Marshal(map[string]string{"command": commandLine})
 			allowed, reason, gErr := s.host.checkActionGrant(
 				ctx,
 				s.conversationID,
 				p.Command,
 				"ACP terminal/create: "+p.Command,
-				cmdDetail,
+				string(detail),
 				harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_SYSTEM_EXEC,
 			)
 			if gErr != nil || !allowed {

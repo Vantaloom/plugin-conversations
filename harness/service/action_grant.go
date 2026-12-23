@@ -174,13 +174,17 @@ func (h *Handler) CheckActionGrant(
 
 	switch dec {
 	case security.DecisionAskOnce, security.DecisionAskAlways:
-		fallbackBody := gateCardBody(msg.GetTitle(), msg.GetDetail())
+		command := ""
+		if risk == security.RiskSystemExec {
+			command, _ = commandAndPurposeFromArgs(invReq.Arguments)
+		}
+		fallbackBody := gateCardBody(msg.GetTitle(), firstNonEmptyString([]string{command, msg.GetDetail()}))
 		var (
 			verdict harness.ApprovalVerdict
 			err     error
 		)
 		if reason == gateDelegateMarker {
-			verdict, err = h.delegateGateWithSummary(ctx, fakeDef, invReq, fallbackBody)
+			verdict, err = h.delegateGateWithSummary(ctx, fakeDef, invReq, fallbackBody, command)
 		} else {
 			verdict, err = h.awaitToolApproval(ctx, fakeDef, invReq, fallbackBody)
 		}

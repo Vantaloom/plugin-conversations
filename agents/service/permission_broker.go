@@ -29,8 +29,10 @@ type pendingApproval struct {
 	toolKind       string
 	grantKind      string
 	grantTarget    string
-	options        []acp.PermissionOption
-	decisionCh     chan acp.ApprovalDecisionOutcome
+	// call is what the user is asked about: a one-time approval covers it and nothing else (rememberApproval).
+	call       acp.PermissionToolCall
+	options    []acp.PermissionOption
+	decisionCh chan acp.ApprovalDecisionOutcome
 	// payload is the approval event's payload (command / purpose for the composer card); the user's note is
 	// written back into it when they decide.
 	payload map[string]any
@@ -58,7 +60,38 @@ func (h *Handler) unregisterApprovalRoute(approvalID string) {
 	h.approvalMu.Unlock()
 }
 
-func (h *Handler) recordHarnessPreGrant(conversationID, grantKind, grantTarget string, decision harnessv1.ApprovalDecisionKind) {
+// rememberApproval keeps what the user's approval covers beyond the permission request itself, so that the same call is
+// not asked about a second time when it comes back through Vantaloom (its mounted tools, fs/write_text_file,
+// terminal/create). Confirming a plan (switch_mode) has no call behind it: nothing is kept, not even for 「始终允许」.
+func (s *managedACPSession) rememberApproval(pa *pendingApproval, allowAlways bool) {
+	if pa.toolKind == "switch_mode" {
+		return
+	}
+	if allowAlways {
+		s.host.grants.RecordGrant(s.conversationID, pa.grantKind, pa.grantTarget, true, 0)
+		s.host.recordHarnessPreGrant(s.conversationID, pa.grantKind, pa.grantTarget)
+		return
+	}
+	if call, ok := s.mountedCallOf(pa.call); ok {
+		s.host.approvedCalls.add(call)
+		return
+	}
+	switch pa.grantKind {
+	case "write":
+		for _, loc := range pa.call.Locations {
+			s.host.grants.RecordGrant(s.conversationID, "write", loc.Path, false, approvedCallTTL)
+		}
+	case "exec":
+		if info, _ := pa.payload["approval"].(map[string]any); info != nil {
+			if command, _ := info["command"].(string); command != "" {
+				s.host.grants.RecordGrant(s.conversationID, "exec", command, false, approvedCallTTL)
+			}
+		}
+	}
+}
+
+// recordHarnessPreGrant passes a 「始终允许」 on to harness, for the calls that go through its own gate.
+func (h *Handler) recordHarnessPreGrant(conversationID, grantKind, grantTarget string) {
 	if h.harnessClient == nil {
 		return
 	}
@@ -68,7 +101,7 @@ func (h *Handler) recordHarnessPreGrant(conversationID, grantKind, grantTarget s
 		Meta:           &commonv1.CommandMeta{TargetNodeId: "local"},
 		ConversationId: conversationID,
 		ApprovalId:     "grant:" + grantKind + ":" + grantTarget,
-		Decision:       decision,
+		Decision:       harnessv1.ApprovalDecisionKind_APPROVAL_DECISION_KIND_APPROVE_ALWAYS,
 	}))
 }
 
@@ -291,6 +324,7 @@ func (s *managedACPSession) handlePermissionRequest(ctx context.Context, p acp.R
 		toolKind:       p.ToolCall.Kind,
 		grantKind:      grantKind,
 		grantTarget:    grantTarget,
+		call:           p.ToolCall,
 		options:        p.Options,
 		decisionCh:     make(chan acp.ApprovalDecisionOutcome, 1),
 		payload:        approvalPayload(approvalID, p.ToolCall),
@@ -431,8 +465,7 @@ func (s *managedACPSession) decideApproval(approvalID string, kind harnessv1.App
 		} else {
 			auditDec = security.DecisionAllow
 		}
-		s.host.grants.RecordGrant(s.conversationID, pa.grantKind, pa.grantTarget, allowAlways, 30*time.Second)
-		s.host.recordHarnessPreGrant(s.conversationID, pa.grantKind, pa.grantTarget, kind)
+		s.rememberApproval(pa, allowAlways)
 	}
 
 	if s.host.audit != nil {

@@ -330,7 +330,7 @@ func (h *Handler) checkHomeTransferSourceReadPolicy(
 			err     error
 		)
 		if reason == gateDelegateMarker {
-			verdict, err = h.delegateGateWithSummary(ctx, srcDef, srcInv, string(srcArgs))
+			verdict, err = h.delegateGateWithSummary(ctx, srcDef, srcInv, string(srcArgs), "")
 		} else {
 			verdict, err = h.awaitToolApproval(ctx, srcDef, srcInv, string(srcArgs))
 		}

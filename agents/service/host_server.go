@@ -84,7 +84,8 @@ type inflightLaunch struct {
 type Handler struct {
 	acp_hostv1connect.UnimplementedAcpHostServiceHandler
 
-	toolChanges toolChangeStash
+	toolChanges   toolChangeStash
+	approvedCalls approvedCalls
 
 	rollbackPlans    sync.Map
 	rollbackProgress sync.Map

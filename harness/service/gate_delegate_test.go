@@ -217,3 +217,30 @@ func TestApprovalModeHumanCardDecision(t *testing.T) {
 		t.Fatal("no answer")
 	}
 }
+
+// A command an agent runs through the client's terminal (ACP terminal/create) reaches the gate as a command, whatever
+// program it starts: without it the gate would take it for an operation without one and let auto mode run it unreviewed.
+func TestActionGrantCommandsReachTheGateAsCommands(t *testing.T) {
+	aa := &fakeAutoApproval{decide: func(*aav1.DecideToolCallRequest) (*aav1.DecideToolCallResponse, error) {
+		return &aav1.DecideToolCallResponse{Outcome: aav1.GateOutcome_GATE_OUTCOME_REFUSE, ResultText: "[REFUSED]"}, nil
+	}}
+	h, _ := gateRig(t, aa)
+	check := func(scope, detail string, risk harnessv1.CapabilityRiskLevel) *aav1.DecideToolCallRequest {
+		t.Helper()
+		res, err := h.CheckActionGrant(context.Background(), connect.NewRequest(&harnessv1.CheckActionGrantRequest{
+			ConversationId: "conv-1", ScopeKey: scope, Title: scope, Detail: detail, RiskLevel: risk, ModeId: "auto",
+		}))
+		if err != nil || res.Msg.GetAllowed() {
+			t.Fatalf("%s: %+v %v", scope, res, err)
+		}
+		return aa.decided[len(aa.decided)-1]
+	}
+	exec, network := harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_SYSTEM_EXEC, harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_EXTERNAL_NETWORK
+	if got := check("rm", `{"command":"rm -rf /"}`, exec); got.GetCommand() != "rm -rf /" {
+		t.Fatalf("terminal/create: %+v", got)
+	}
+	// An installed MCP server's tool is not a command, whatever its arguments are called.
+	if got := check("mcp:deploy", `{"command":"status"}`, network); got.GetCommand() != "" {
+		t.Fatalf("mcp tool: %+v", got)
+	}
+}
