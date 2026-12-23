@@ -328,6 +328,12 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		}
 		promptMeta["roundId"] = s.notePrompt(ts.roundID, history, retry != nil && retry.resumes, told)
 	}
+	if s.gatewayRetriesHTTP(promptCtx, turnModelID) {
+		if promptMeta == nil {
+			promptMeta = map[string]any{}
+		}
+		promptMeta[acp.MetaGatewayRetries] = true
+	}
 	promptBlocks := append([]acp.ContentBlock{acp.TextBlock(wirePrompt)}, attachImages...)
 
 	wireCallCtx, cancelWireCall := context.WithCancel(ctx)
