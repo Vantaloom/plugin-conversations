@@ -24,3 +24,8 @@ export function flattenRoundGroups(events: readonly AgentConversationFlowEvent[]
   add(events)
   return out
 }
+
+/** 最新一个折起来的轮（里面的调用要另外取，不管取没取过）；没有就是 undefined。 */
+export function newestFoldedRound(events: readonly AgentConversationFlowEvent[]): string | undefined {
+  return events.findLast((event) => event.kind === "roundgroup" && event.lazyRoundId)?.lazyRoundId
+}

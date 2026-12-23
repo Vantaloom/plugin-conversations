@@ -47,6 +47,7 @@ import { decodeDetailHeight, DETAIL_HEIGHT_KEY, TRACE_UI_STATE } from "./ui-stat
 import { computeTraceFilterFacets, TraceFilterMenu } from "./trace-filter-menu"
 import { TRACE_ROW_PX, TraceGroupView, traceRowHeight } from "./trace-row-and-group"
 import { useTraceRevealRequest } from "./reveal-store"
+import { newestFoldedRound } from "./round-groups"
 
 function useNow(intervalMs: number): number {
   const [now, setNow] = React.useState(() => Date.now())
@@ -61,9 +62,15 @@ function TraceView({ conversationId }: { conversationId: string }) {
   const _t = useT(NS)
   const conversations = useConversations()
   const snapshot = useConversation(conversationId)
+  // 折起来的轮不带里面的调用，要另外取。会话的内容可能比面板晚到，跑完的一轮也会折起来，所以跟着最新那轮走。
+  const newestFolded = React.useMemo(() => newestFoldedRound(snapshot.events), [snapshot.events])
+  const requestedFor = React.useRef("")
   React.useEffect(() => {
-    conversations.requestTraceEvents?.(conversationId)
-  }, [conversations, conversationId])
+    if (!newestFolded) return
+    const first = requestedFor.current !== conversationId
+    requestedFor.current = conversationId
+    conversations.requestTraceEvents?.(conversationId, first ? undefined : { maxRounds: 1 })
+  }, [conversations, conversationId, newestFolded])
   const entries = useContributions<TraceKindEntry>(TRACE_KINDS)
   const now = useNow(30_000)
 

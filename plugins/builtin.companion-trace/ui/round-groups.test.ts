@@ -3,7 +3,7 @@ import test from "node:test"
 
 import type { AgentConversationFlowEvent } from "../../builtin.conversations/ui/modules/conversation-flow/api"
 
-import { flattenRoundGroups } from "./round-groups"
+import { flattenRoundGroups, newestFoldedRound } from "./round-groups"
 
 // A finished round folds its calls into a 「工作了」 group and keeps its pinned events (the error row, the final reply)
 // outside it as well; once the group is expanded for the trace, the same event is in both places. One row per event:
@@ -36,4 +36,12 @@ test("a round whose group is not loaded yet keeps its pinned events", () => {
     { id: "err-u-1-42", kind: "error", title: "上游响应超时" },
   ] as AgentConversationFlowEvent[]
   assert.deepEqual(flattenRoundGroups(events).map((e) => e.id), ["u-1", "err-u-1-42"])
+})
+
+test("the newest folded round is asked for once the conversation arrives, and again when another round folds", () => {
+  const folded = (id: string) => ({ id: `roundgroup-${id}`, kind: "roundgroup", title: "", lazyRoundId: id }) as AgentConversationFlowEvent
+  const live = { id: "tc-3", kind: "tool", title: "git status" } as AgentConversationFlowEvent
+  assert.equal(newestFoldedRound([]), undefined)
+  assert.equal(newestFoldedRound([folded("u-1"), folded("u-2"), live]), "u-2")
+  assert.equal(newestFoldedRound([folded("u-1"), folded("u-2"), folded("u-3")]), "u-3")
 })
