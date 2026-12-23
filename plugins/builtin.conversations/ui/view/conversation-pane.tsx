@@ -306,7 +306,7 @@ export function DefaultConversationPanel(pane: ConversationPaneProps) {
               <div className="min-h-0 flex-1">
                 {snapshot.record.forkStatus === "running" ? (
                   <ConversationForkRunningCard
-                    pct={snapshot.record.forkProgressPct ?? 12}
+                    pct={snapshot.record.forkProgressPct ?? 0}
                     stageLabel={snapshot.record.forkStageLabel}
                   />
                 ) : snapshot.record.forkStatus === "failed" || snapshot.record.forkStatus === "corrupted" ? (

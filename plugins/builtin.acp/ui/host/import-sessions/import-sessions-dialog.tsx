@@ -9,6 +9,7 @@ import { useWorkbench } from "@vantaloom/workbench-kernel"
 
 import { Button } from "@vantaloom/ui/components/button"
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@vantaloom/ui/components/dialog"
+import { Progress } from "@vantaloom/ui/components/progress"
 import { toast } from "@vantaloom/ui/components/sonner"
 import { useFilePicker } from "@vantaloom/plugin-sdk/shared/file-picker"
 import { SETTINGS_EVENTS } from "@vantaloom/plugin-sdk/plugins/settings/extension-points"
@@ -323,7 +324,6 @@ export function ImportSessionsDialog({
 
   let body: React.ReactNode
   if (list.status === "loading") {
-    const pct = scanProg && scanProg.total > 0 ? Math.min(100, Math.round((scanProg.scanned / scanProg.total) * 100)) : 0
     body = (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-12 text-body text-muted-foreground">
         <div className="flex items-center gap-2">
@@ -335,9 +335,7 @@ export function ImportSessionsDialog({
           </span>
         </div>
         {scanProg && scanProg.total > 0 ? (
-          <div className="h-1.5 w-64 overflow-hidden rounded-full bg-foreground/[0.08]">
-            <div className="h-full rounded-full bg-foreground transition-[width] duration-150" style={{ width: `${pct}%` }} />
-          </div>
+          <Progress value={scanProg.scanned} max={scanProg.total} aria-label={_t("dialog.loading")} className="w-64" />
         ) : null}
       </div>
     )

@@ -13,6 +13,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@vantaloom/ui/components/dropdown-menu"
 import { MarqueeText } from "@vantaloom/ui/components/marquee-text"
+import { Progress } from "@vantaloom/ui/components/progress"
 import { cn } from "@vantaloom/ui/lib/utils"
 import { Seam, Slot, useSlotCount } from "@vantaloom/workbench-kernel"
 import {
@@ -136,7 +137,7 @@ export const ConversationRow = React.memo(function ConversationRow({
   const unread = Boolean(conversation.unread) && !active
   const isForking = conversation.forkStatus === "running"
   const isFaulted = conversation.forkStatus === "failed" || conversation.forkStatus === "corrupted"
-  const forkPct = Math.max(5, Math.min(99, conversation.forkProgressPct ?? 12))
+  const forkPct = conversation.forkProgressPct ?? 0
   const [renaming, setRenaming] = React.useState(false)
   const [draftTitle, setDraftTitle] = React.useState(conversation.title)
   const rowElRef = React.useRef<HTMLDivElement>(null)
@@ -246,9 +247,7 @@ export const ConversationRow = React.memo(function ConversationRow({
                 {_t("fork.runningBadge", { pct: forkPct })}
               </span>
             </div>
-            <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={forkPct} className="ml-6 h-1 overflow-hidden rounded-full bg-muted-foreground/20">
-              <div className="h-full rounded-full bg-primary transition-[width] duration-250" style={{ width: `${forkPct}%` }} />
-            </div>
+            <Progress value={forkPct} aria-label={_t("fork.runningBadge", { pct: forkPct })} className="ml-6 w-auto" />
           </div>
         </Hint>
       ) : (

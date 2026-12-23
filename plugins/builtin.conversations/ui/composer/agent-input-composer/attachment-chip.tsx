@@ -17,6 +17,7 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@vantaloom/ui/components/context-menu"
+import { Progress } from "@vantaloom/ui/components/progress"
 import { toast } from "@vantaloom/ui/components/sonner"
 import { copyTextToClipboard } from "@vantaloom/ui/lib/clipboard"
 import { cn } from "@vantaloom/ui/lib/utils"
@@ -170,15 +171,11 @@ function AgentInputAttachmentChip({
         </span>
         {upload && !failed ? (
           // 传输进度：底边一条细条。等待上传时是空轨道。
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-border/70"
-          >
-            <span
-              className="block h-full bg-primary transition-[width] duration-150 ease-out"
-              style={{ width: `${percent}%` }}
-            />
-          </span>
+          <Progress
+            value={percent}
+            aria-label={detail}
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 rounded-none"
+          />
         ) : null}
         {failed && onRetry ? (
           <Hint label={_t("attachment.retryUpload")} side="top">

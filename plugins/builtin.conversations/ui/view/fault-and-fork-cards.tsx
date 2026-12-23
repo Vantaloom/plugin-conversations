@@ -8,6 +8,7 @@ import {
 } from "lucide-react"
 
 import { Button } from "@vantaloom/ui/components/button"
+import { Progress } from "@vantaloom/ui/components/progress"
 import { toast } from "@vantaloom/ui/components/sonner"
 import { useWorkbench } from "@vantaloom/workbench-kernel"
 import {
@@ -26,7 +27,7 @@ export function ConversationForkRunningCard({
   stageLabel?: string
 }) {
   const _t = useT(NS)
-  const clamped = Math.max(5, Math.min(99, pct || 12))
+  const title = _t("fork.runningTitle", { pct })
   return (
     <div className="flex size-full items-center justify-center p-6">
       <div className="flex w-full max-w-sm flex-col gap-2.5 rounded-xl border border-border bg-card p-4 shadow-xs">
@@ -34,7 +35,7 @@ export function ConversationForkRunningCard({
           <div className="flex items-center gap-2">
             <LoaderCircleIcon className="size-4 shrink-0 animate-spin text-primary" />
             <span className="text-body font-medium text-foreground">
-              {_t("fork.runningTitle", { pct: clamped })}
+              {title}
             </span>
           </div>
           {stageLabel ? (
@@ -43,18 +44,7 @@ export function ConversationForkRunningCard({
             </span>
           ) : null}
         </div>
-        <div
-          role="progressbar"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={clamped}
-          className="h-1 w-full overflow-hidden rounded-full bg-muted"
-        >
-          <div
-            className="h-full rounded-full bg-primary transition-[width] duration-400"
-            style={{ width: `${clamped}%` }}
-          />
-        </div>
+        <Progress value={pct} aria-label={title} />
       </div>
     </div>
   )

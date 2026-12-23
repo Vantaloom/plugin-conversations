@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 
 import { Slot } from "@vantaloom/workbench-kernel"
+import { Progress } from "@vantaloom/ui/components/progress"
 import { cn } from "@vantaloom/ui/lib/utils"
 import { HeaderIconButton } from "@vantaloom/plugin-sdk/plugins/sidebar/api"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
@@ -322,15 +323,12 @@ export function TaskPane({
 export function TaskHeader({ tasks }: { tasks: readonly TraceTask[] }) {
   const _t = useT(NS)
   const done = tasks.filter((task) => task.status === "completed" || task.status === "done").length
-  const percent = tasks.length > 0 ? Math.round((done / tasks.length) * 100) : 0
   return (
     <>
       <ListChecksIcon className="mr-1.5 size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 truncate text-body font-medium text-foreground">{_t("field.tasks")}</span>
       <span className="ml-auto flex shrink-0 items-center gap-2 pr-1.5">
-        <span className="h-1 w-20 overflow-hidden rounded-full bg-foreground/10">
-          <span style={{ width: `${percent}%` }} className="block h-full rounded-full bg-info" />
-        </span>
+        <Progress value={done} max={tasks.length} aria-label={_t("field.tasks")} className="w-20" />
         <span className="text-label text-muted-foreground tabular-nums">
           {done}/{tasks.length}  {_t("status.done")}
         </span>
