@@ -32,8 +32,7 @@ export function apply(ctx: Context): void {
   const store = new AgentProcessStore()
   ctx.tabs.registerKind({
     id: "agent-process",
-    title: t(NS, "tab.kind"),
-    i18nNs: NS,
+    title: () => t(NS, "tab.kind"),
     icon: <SquareTerminalIcon />,
     launcher: false,
     singleton: false,

@@ -2,6 +2,8 @@
 // 对齐原 sys-report goja 实现：柱状零基线、类目≥9 或标签过长自动切横条、
 // 标签旋转与抽稀、横条弹性行高（pressure^0.5）、折线 null 断点分段。
 
+import { t } from "@vantaloom/plugin-sdk/shared/i18n"
+import { NS } from "../i18n"
 import {
   CHART_W,
   chartCategories,
@@ -46,7 +48,7 @@ export function renderBar(spec: ChartSpec): string {
     for (let si = 0; si < series.length; si += 1) {
       series[si] = { name: series[si]!.name, values: series[si]!.values.slice(0, 40) }
     }
-    note = `已截断 ${omitted} 项（上限 40）`
+    note = t(NS, "chart.truncated", { count: omitted })
   }
   let maxLabW = 0
   for (const cat of cats) {
@@ -525,7 +527,7 @@ export function renderScatter(spec: ChartSpec): string {
   const series: ChartSeries[] = []
   if (order.length > 1 || (order.length === 1 && order[0])) {
     for (let k = 0; k < order.length; k += 1) {
-      series.push({ name: order[k] || `系列${k + 1}`, values: [] })
+      series.push({ name: order[k] || t(NS, "chart.series", { n: k + 1 }), values: [] })
     }
   }
   return finishChart(spec, out, series, "")

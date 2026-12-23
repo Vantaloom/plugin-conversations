@@ -9,7 +9,7 @@
 // 「去边框化」由 REPORT_KIT_CSS 在沙箱内执法。
 
 import * as React from "react"
-import { t } from "@vantaloom/plugin-sdk/shared/i18n"
+import { t, useLocale } from "@vantaloom/plugin-sdk/shared/i18n"
 import { NS } from "../i18n"
 
 import { FileChartColumnIcon } from "lucide-react"
@@ -71,7 +71,9 @@ export function ReportCard({
   className?: string
 }) {
   // 图表编译在渲染期做一次（历史事件已展开 SVG，transform 幂等直通）。
-  const compiled = React.useMemo(() => transformReportCharts(html), [html])
+  const locale = useLocale()
+  // 图表里的字按当时的语言编进去，换语言要重编。
+  const compiled = React.useMemo(() => transformReportCharts(html), [html, locale])
   const truncated = compiled.length > HTMLVIEW_MAX_CHARS
   const body = truncated ? compiled.slice(0, HTMLVIEW_MAX_CHARS) : compiled
   const openUrl = React.useCallback((url: string) => {

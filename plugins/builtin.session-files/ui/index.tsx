@@ -23,9 +23,9 @@ export function apply(ctx: Context): void {
     id: "snapshot-rules",
     group: SETTINGS_PAGE_GROUPS.resources,
     order: 81,
-    label: t(NS, "rules.title"),
+    label: () => t(NS, "rules.title"),
     icon: FileSlidersIcon,
-    description: t(NS, "rules.description"),
+    description: () => t(NS, "rules.description"),
     mode: "scroll",
     render: () => <SnapshotRulesPage />,
   }

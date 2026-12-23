@@ -44,18 +44,9 @@ export function isComposerSubmitKey(
   }
 }
 
-/** 键位的人类可读名（设置页选项 + 发送键 tooltip 共用一处）。 */
-export const COMPOSER_SEND_KEY_LABELS: Record<
-  ComposerSendKeyMode,
-  { label: string; hint: string }
-> = {
-  enter: { label: "Enter 发送", hint: "Enter 发送 · Shift+Enter 换行" },
-  "mod-enter": {
-    label: "Ctrl+Enter 发送",
-    hint: "Ctrl/⌘+Enter 发送 · Enter 换行",
-  },
-  "shift-enter": {
-    label: "Shift+Enter 发送",
-    hint: "Shift+Enter 发送 · Enter 换行",
-  },
-}
+/** 发送按钮提示里的键位说明（词典的键）。 */
+export const COMPOSER_SEND_KEY_HINTS = {
+  enter: "sendKey.enter",
+  "mod-enter": "sendKey.modEnter",
+  "shift-enter": "sendKey.shiftEnter",
+} as const satisfies Record<ComposerSendKeyMode, string>

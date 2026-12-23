@@ -34,10 +34,9 @@ export function apply(ctx: Context): void {
 
   ctx.tabs.registerKind({
     id: TASK_MODE_PLAN_TAB_KIND,
-    i18nNs: NS,
-    title: t(NS, "tab.title"),
+    title: () => t(NS, "tab.title"),
     keywords: t(NS, "tab.keywords"),
-    description: t(NS, "tab.desc"),
+    description: () => t(NS, "tab.desc"),
     order: 35,
     icon: <ClipboardListIcon />,
     launcher: true,

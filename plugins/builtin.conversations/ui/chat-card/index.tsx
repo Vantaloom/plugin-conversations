@@ -17,8 +17,7 @@ export function apply(ctx: Context): void {
   ctx.ui.defineSeam(CHAT_PANEL_SEAM, ChatCompanionPanel)
   ctx.shell.registerCompanionItem({
     id: "chat",
-    label: t(NS, "panel.title"),
-    i18nNs: NS,
+    label: () => t(NS, "panel.title"),
     order: 10,
     icon: ({ active }) => <CompanionChatGlyph active={active} />,
     panel: () => <Seam id={CHAT_PANEL_SEAM} />,

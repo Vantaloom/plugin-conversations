@@ -4,6 +4,9 @@
 // 0.62×fontSize 文本宽度估计、标签旋转与抽稀、柱状零基线等），与原插件实现
 // 逐决策对齐。图表配色/动画类名与 report-kit-css.ts 的 .flint/.vt-* 锁步。
 
+import { getLocale, type Locale, t } from "@vantaloom/plugin-sdk/shared/i18n"
+import { NS } from "../i18n"
+
 /**
  * 图表编译器的输入。
  *
@@ -114,11 +117,17 @@ export function roundSmart(x: number): string {
   return s
 }
 
+/** 大数的单位，从大到小。 */
+const LARGE_UNITS: Record<Locale, readonly (readonly [string, number])[]> = {
+  zh: [["亿", 1e8], ["万", 1e4]],
+  en: [["B", 1e9], ["M", 1e6], ["K", 1e3]],
+}
+
 export function fmtNum(v: unknown): string {
   if (!isNum(v)) return ""
   const a = Math.abs(v)
-  if (a >= 1e8) return `${roundSmart(v / 1e8)}亿`
-  if (a >= 1e4) return `${roundSmart(v / 1e4)}万`
+  const [unit, size] = LARGE_UNITS[getLocale()].find(([, from]) => a >= from) ?? ["", 1]
+  if (unit) return `${roundSmart(v / size)}${unit}`
   return roundSmart(v)
 }
 
@@ -182,7 +191,7 @@ export function normSeries(spec: ChartSpec): ChartSeries[] {
     for (let i = 0; i < rawSeries.length && i < 6; i += 1) {
       const s = rawSeries[i] as { name?: unknown; values?: unknown } | undefined
       if (!s || !Array.isArray(s.values) || !s.values.length) continue
-      out.push({ name: String(s.name || `系列${i + 1}`), values: s.values })
+      out.push({ name: String(s.name || t(NS, "chart.series", { n: i + 1 })), values: s.values })
     }
   } else if (Array.isArray(spec.values) && spec.values.length) {
     out.push({ name: "", values: spec.values })
@@ -311,7 +320,7 @@ export function finishChart(
     for (let j = 0; j < series.length; j += 1) {
       legend +=
         `<span class="it"><i style="background:${chColor(j)}"></i>` +
-        `${esc(truncLabel(series[j]!.name || `系列${j + 1}`, 160, 11))}</span>`
+        `${esc(truncLabel(series[j]!.name || t(NS, "chart.series", { n: j + 1 }), 160, 11))}</span>`
     }
     legend += "</div>"
     body += legend

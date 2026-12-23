@@ -7,6 +7,7 @@
 //     ctx.emit(close) 关掉（例如页里的按钮要跳到别的弹窗）。
 
 import type * as React from "react"
+import type { LabelText } from "@vantaloom/workbench-kernel"
 
 export const CONVERSATION_SETTINGS_PAGES = "conversation-settings.pages"
 
@@ -26,9 +27,9 @@ export interface ConversationSettingsPageEntry {
   /** 同 id 后登记的取代先登记的；也是打开弹窗时 section 用的 id。 */
   id: string
   order?: number
-  label: string
+  label: LabelText
   icon: React.ComponentType<{ className?: string }>
-  description?: string
+  description?: LabelText
   /** main = 和「会话概览」同一组（细线上面）；不写 = 细线下面那一组。 */
   group?: "main"
   render: (context: { conversationId: string }) => React.ReactNode

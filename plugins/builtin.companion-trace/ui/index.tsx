@@ -23,8 +23,7 @@ export function apply(ctx: Context): void {
   for (const entry of BUILTIN_TRACE_KINDS) ctx.ui.contribute<TraceKindEntry>(TRACE_KINDS, entry)
   ctx.shell.registerCompanionItem({
     id: "trace",
-    label: t(NS, "title"),
-    i18nNs: NS,
+    label: () => t(NS, "title"),
     order: 20,
     icon: ({ active }) => <CompanionTraceGlyph active={active} />,
     panel: () => <Seam id={TRACE_PANEL_SEAM} />,

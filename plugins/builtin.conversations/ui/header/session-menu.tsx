@@ -97,14 +97,15 @@ export function SessionMenu({ context }: { context: SessionActionContext }) {
   }, [open])
 
   const inSection = (section: SessionMenuSectionEntry) => actions.filter((action) => action.section === section.id)
+  const groupName = (section: SessionMenuSectionEntry) => (section.label ? translateLabel(section.label) : undefined)
   const all: ResolvedAction[] = sections.flatMap((section) =>
-    inSection(section).map((action) => ({ action, group: section.kind === "submenu" ? section.label : undefined }))
+    inSection(section).map((action) => ({ action, group: section.kind === "submenu" ? groupName(section) : undefined }))
   )
 
   const q = query.trim().toLowerCase()
   const matches = q
     ? all.filter(({ action, group }) =>
-        `${group ?? ""}${translateLabel(group ?? "")}${labelOf(action, context)}${translateLabel(labelOf(action, context))}`
+        `${group ?? ""}${labelOf(action, context)}${translateLabel(labelOf(action, context))}`
           .toLowerCase()
           .includes(q)
       )
@@ -120,7 +121,7 @@ export function SessionMenu({ context }: { context: SessionActionContext }) {
     >
       {action.icon ?? <span className="size-4" />}
       <span className="min-w-0 flex-1 truncate">
-        {showGroup && group ? <span className="text-muted-foreground">{translateLabel(group)} › </span> : null}
+        {showGroup && group ? <span className="text-muted-foreground">{group} › </span> : null}
         {translateLabel(labelOf(action, context))}
       </span>
       {action.shortcut ? <DropdownMenuShortcut>{action.shortcut}</DropdownMenuShortcut> : null}
@@ -135,10 +136,10 @@ export function SessionMenu({ context }: { context: SessionActionContext }) {
         <DropdownMenuSub key={entry.id}>
           <DropdownMenuSubTrigger>
             {entry.icon}
-            {entry.label ? translateLabel(entry.label) : null}
+            {groupName(entry)}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
-            {items.map((action) => item({ action, group: entry.label }))}
+            {items.map((action) => item({ action, group: groupName(entry) }))}
             {entry.slot ? <Slot<ConversationPaneProps> id={entry.slot} context={context.pane} /> : null}
           </DropdownMenuSubContent>
         </DropdownMenuSub>

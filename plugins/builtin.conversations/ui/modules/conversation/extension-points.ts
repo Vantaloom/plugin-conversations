@@ -10,7 +10,7 @@
 // id 一律从这里引用——拼错的 id 不会报编译错误，只会让那个扩展静默失效。
 
 import type * as React from "react"
-import type { Context } from "@vantaloom/workbench-kernel"
+import type { Context, LabelText } from "@vantaloom/workbench-kernel"
 
 import type { ConversationRecord, ConversationSnapshot } from "../conversation-data/api"
 import type {
@@ -156,7 +156,7 @@ export interface RollbackActionEntry {
   /** 同 id 后登记的取代先登记的。 */
   id: string
   order?: number
-  label: string
+  label: LabelText
   icon: React.ComponentType<{ className?: string }>
   /** 智能体在干活时也能做（默认不能：回退要等它停下）。 */
   allowWhileRunning?: boolean
@@ -169,7 +169,7 @@ export interface RollbackActionEntry {
 export interface ComposerOptionEntry {
   id: string
   order?: number
-  label: string
+  label: LabelText
   description?: string
   disabled?: boolean
 }
@@ -226,7 +226,7 @@ export interface SessionMenuSectionEntry {
   /** items：条目直接平铺（分区之间画分隔线）；submenu：收成一个二级菜单。 */
   kind: "items" | "submenu"
   /** 二级菜单的名字（搜索结果里写成「复制 › 会话链接」）。 */
-  label?: string
+  label?: LabelText
   icon?: React.ReactNode
   /** 二级菜单末尾再放一个插槽（「更多」放插件的 headerMenu）。 */
   slot?: string
@@ -246,7 +246,7 @@ export interface SessionActionEntry {
   /** 按下的键是不是它（顶栏统一监听，命中就执行）。 */
   matchKey?: (event: KeyboardEvent) => boolean
   /** 条目右边的 ⓘ 说明。 */
-  info?: string
+  info?: LabelText
   destructive?: boolean
   disabled?: (c: SessionActionContext) => boolean
   run: (c: SessionActionContext) => void
@@ -264,7 +264,7 @@ export interface SessionMenuBadgeEntry {
 export interface SessionStatEntry {
   id: string
   order?: number
-  label: string
+  label: LabelText
   value: (snapshot: ConversationSnapshot) => React.ReactNode
 }
 

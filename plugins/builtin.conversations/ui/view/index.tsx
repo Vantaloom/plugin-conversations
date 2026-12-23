@@ -122,8 +122,7 @@ export function apply(ctx: Context): void {
   // 多标签页中的「会话流」标签类型（从侧边栏长按拖拽会话到右侧标签页区时打开）
   ctx.tabs.registerKind({
     id: CONVERSATION_TAB_KIND,
-    i18nNs: NS,
-    title: MESSAGES.zh["section.conversation"],
+    title: () => t(NS, "section.conversation"),
     icon: <MessageSquareIcon />,
     launcher: false,
     singleton: false,
@@ -144,7 +143,7 @@ export function apply(ctx: Context): void {
   ctx.ui.contribute<RollbackActionEntry>(CONVERSATION_LISTS.rollbackActions, {
     id: "context",
     order: 10,
-    label: t(NS, "rollback.title"),
+    label: () => t(NS, "rollback.title"),
     icon: MessageSquareDashedIcon,
     run: async ({ openPreview }) => openPreview(),
   })

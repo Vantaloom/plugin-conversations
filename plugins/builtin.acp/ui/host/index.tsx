@@ -95,26 +95,26 @@ export function apply(ctx: Context): void {
     id: "effective-params",
     group: "main",
     order: 10,
-    label: LAUNCH_PARAMS_MESSAGES.zh["nav.effectiveParams"],
+    label: () => t(LAUNCH_PARAMS_NS, "nav.effectiveParams"),
     icon: SlidersHorizontalIcon,
-    description: LAUNCH_PARAMS_MESSAGES.zh["nav.effectiveParamsDesc"],
+    description: () => t(LAUNCH_PARAMS_NS, "nav.effectiveParamsDesc"),
     render: ({ conversationId }) => <EffectiveParamsPage conversationId={conversationId} />,
   })
   ctx.ui.contribute<ConversationSettingsPageEntry>(CONVERSATION_SETTINGS_PAGES, {
     id: "acp-runtime",
     group: "main",
     order: 20,
-    label: LAUNCH_PARAMS_MESSAGES.zh["nav.acpRuntime"],
+    label: () => t(LAUNCH_PARAMS_NS, "nav.acpRuntime"),
     icon: BotIcon,
-    description: LAUNCH_PARAMS_MESSAGES.zh["nav.acpRuntimeDesc"],
+    description: () => t(LAUNCH_PARAMS_NS, "nav.acpRuntimeDesc"),
     render: ({ conversationId }) => <AdapterMountPage conversationId={conversationId} />,
   })
   ctx.ui.contribute<ConversationSettingsPageEntry>(CONVERSATION_SETTINGS_PAGES, {
     id: "session-data",
     order: 10,
-    label: t(NS, "sessionData.title"),
+    label: () => t(NS, "sessionData.title"),
     icon: DatabaseIcon,
-    description: t(NS, "sessionData.description"),
+    description: () => t(NS, "sessionData.description"),
     render: ({ conversationId }) => <SessionDataPage conversationId={conversationId} />,
   })
   ctx.ui.contribute<ComposerCommandSource>(CONVERSATION_LISTS.commandSources, agentCommandSource(ctx))
@@ -139,9 +139,9 @@ export function apply(ctx: Context): void {
     id: "acp",
     group: "extensions",
     order: 15,
-    label: t(NS, "plugin.name"),
+    label: () => t(NS, "plugin.name"),
     icon: BotIcon,
-    description: t(NS, "settings.description"),
+    description: () => t(NS, "settings.description"),
     mode: "scroll",
     render: () => <AcpSettingsPage />,
   }

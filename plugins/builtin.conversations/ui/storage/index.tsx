@@ -20,9 +20,9 @@ export function apply(ctx: Context): void {
     id: "storage",
     group: SETTINGS_PAGE_GROUPS.resources,
     order: 80,
-    label: t(NS, "page.title"),
+    label: () => t(NS, "page.title"),
     icon: HardDriveIcon,
-    description: t(NS, "page.description"),
+    description: () => t(NS, "page.description"),
     mode: "scroll",
     render: () => <StoragePage client={client} />,
   }

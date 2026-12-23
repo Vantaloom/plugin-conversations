@@ -2,6 +2,8 @@
 // 尾部合并「其他」（flint effectiveBarCount 思想，每个扇区保住可读弧长）、
 // donut 中心显总计、右侧纵排图例带值与占比。
 
+import { t } from "@vantaloom/plugin-sdk/shared/i18n"
+import { NS } from "../i18n"
 import {
   chColor,
   clamp,
@@ -29,7 +31,7 @@ function parseSlices(spec: ChartSpec): { slices: Slice[]; note: string } {
     if (!s) continue
     const val = isNum(s.value) ? s.value : isNum(s.v) ? s.v : NaN
     if (!isNum(val) || val <= 0) continue
-    slices.push({ label: String(s.label || s.name || `项${i + 1}`), value: val })
+    slices.push({ label: String(s.label || s.name || t(NS, "chart.item", { n: i + 1 })), value: val })
   }
   if (!slices.length) throw new Error("pie/donut 需要 slices:[{label,value>0}]")
   slices.sort((a, b) => b.value - a.value)
@@ -37,9 +39,9 @@ function parseSlices(spec: ChartSpec): { slices: Slice[]; note: string } {
   if (slices.length > 7) {
     let rest = 0
     for (let i = 6; i < slices.length; i += 1) rest += slices[i]!.value
-    note = `已合并 ${slices.length - 6} 个小项`
+    note = t(NS, "chart.merged", { count: slices.length - 6 })
     slices = slices.slice(0, 6)
-    slices.push({ label: "其他", value: rest, other: true })
+    slices.push({ label: t(NS, "chart.other"), value: rest, other: true })
   }
   return { slices, note }
 }
@@ -79,7 +81,7 @@ function donutArcs(slices: Slice[], total: number, size: number, unit: string): 
     ` font-size="17" font-weight="600" fill="var(--foreground)" font-variant-numeric="tabular-nums">` +
     `${esc(fmtVal(total, unit))}</text>` +
     `<text class="vt-fade" style="--i:4" x="${cx}" y="${cy + 14}" text-anchor="middle"` +
-    ` font-size="10" fill="var(--muted-foreground)">总计</text>`
+    ` font-size="10" fill="var(--muted-foreground)">${esc(t(NS, "chart.total"))}</text>`
   return out
 }
 

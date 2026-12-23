@@ -42,7 +42,7 @@ export function registerAcpAgentKindAndSettings(
     order: entry.order,
     label: entry.defaultName,
     icon: IconComp,
-    description: t(NS, "adapter.summary", { name: entry.defaultName }),
+    description: () => t(NS, "adapter.summary", { name: entry.defaultName }),
     mode: "scroll",
     render: () => (
       <AcpAdapterSettingsPage

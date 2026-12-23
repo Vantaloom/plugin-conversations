@@ -35,13 +35,13 @@ import { MESSAGES, NS } from "./i18n"
 
 export const BUILTIN_SESSION_SECTIONS: SessionMenuSectionEntry[] = [
   { id: SESSION_SECTIONS.main, order: 10, kind: "items" },
-  { id: SESSION_SECTIONS.copy, order: 30, kind: "submenu", label: MESSAGES.zh["section.copy"], icon: <CopyIcon /> },
+  { id: SESSION_SECTIONS.copy, order: 30, kind: "submenu", label: () => t(NS, "section.copy"), icon: <CopyIcon /> },
   // 「更多」末尾放插件的 headerMenu 插槽。
   {
     id: SESSION_SECTIONS.more,
     order: 40,
     kind: "submenu",
-    label: MESSAGES.zh["section.more"],
+    label: () => t(NS, "section.more"),
     icon: <EllipsisIcon />,
     slot: CONVERSATION_SLOTS.headerMenu,
   },
@@ -233,7 +233,7 @@ export const BUILTIN_SESSION_STATS: SessionStatEntry[] = [
   {
     id: "user-messages",
     order: 10,
-    label: MESSAGES.zh["stat.userMessages"],
+    label: () => t(NS, "stat.userMessages"),
     value: countUserMessages,
   },
 ]

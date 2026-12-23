@@ -3,6 +3,8 @@
 // （不含 flint 占位块），本函数对其天然幂等。单块解析失败降级为带原因的
 // 错误块（原始 spec 收在 details 里可自查），绝不炸整卡。
 
+import { t } from "@vantaloom/plugin-sdk/shared/i18n"
+import { NS } from "../i18n"
 import {
   renderBar,
   renderLine,
@@ -34,9 +36,9 @@ function renderChart(spec: unknown): string {
 
 function chartErrorBlock(reason: string, rawSpec: string): string {
   return (
-    `<div class="chart-error"><b>图表未能渲染</b><div class="small muted">${esc(reason)}</div>` +
+    `<div class="chart-error"><b>${esc(t(NS, "chart.failed"))}</b><div class="small muted">${esc(reason)}</div>` +
     (rawSpec
-      ? `<details><summary class="small">原始 spec</summary><pre>${esc(rawSpec)}</pre></details>`
+      ? `<details><summary class="small">${esc(t(NS, "chart.source"))}</summary><pre>${esc(rawSpec)}</pre></details>`
       : "") +
     "</div>"
   )
@@ -50,7 +52,7 @@ export function transformReportCharts(html: string): string {
     (_whole, body: string) => {
       count += 1
       if (count > MAX_CHARTS) {
-        return chartErrorBlock(`单卡图表数超过上限 ${MAX_CHARTS}，请拆卡`, "")
+        return chartErrorBlock(t(NS, "chart.tooMany", { max: MAX_CHARTS }), "")
       }
       const raw = decodeEntities(body).trim()
       try {

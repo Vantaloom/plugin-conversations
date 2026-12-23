@@ -1,10 +1,11 @@
 import * as React from "react"
 
 import {
-  COMPOSER_SEND_KEY_LABELS,
+  COMPOSER_SEND_KEY_HINTS,
   type ComposerSendKeyMode,
   isComposerSubmitKey,
 } from "./agent-input-composer/send-key"
+import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 import { cn } from "@vantaloom/ui/lib/utils"
 import { AgentInputCommandMenu } from "./agent-input-composer/command-menu"
 import {
@@ -48,8 +49,10 @@ import type {
 import { useAttachmentIngestion } from "./agent-input-composer/use-attachment-ingestion"
 import { useComposerMenus } from "./agent-input-composer/use-composer-menus"
 import { COMPOSER_DROP_ATTR } from "../modules/composer/extension-points"
+import { NS } from "./i18n"
 
 function AgentInputComposer(props: AgentInputComposerProps) {
+  const _t = useT(NS)
   const {
     value, defaultValue, onValueChange,
     permissionModes = [], permissionModeId, defaultPermissionModeId, onPermissionModeChange,
@@ -68,7 +71,7 @@ function AgentInputComposer(props: AgentInputComposerProps) {
   const labels = { ...defaultLabels, ...labelsProp }
   // 键位来自后端的通用设置（调用方按 prop 传，输入框 的 SettingsAwareComposer）；没传按默认 Enter 发送。
   const sendKeyMode: ComposerSendKeyMode = sendKeyModeProp ?? (!submitOnEnter ? "mod-enter" : "enter")
-  const sendKeyHint = COMPOSER_SEND_KEY_LABELS[sendKeyMode].hint
+  const sendKeyHint = _t(COMPOSER_SEND_KEY_HINTS[sendKeyMode])
   const editorRef = React.useRef<TokenEditorHandle | null>(null)
 
   const isControlled = value !== undefined

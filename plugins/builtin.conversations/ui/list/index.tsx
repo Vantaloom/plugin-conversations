@@ -71,8 +71,7 @@ export function apply(ctx: Context): void {
   // #2：会话 = 旧版侧栏的「智能体」段（不属于工程的 agent 对话）
   ctx.shell.registerRailItem({
     id: CONVERSATIONS_RAIL_ID,
-    label: t(NS, "panel.conversations"),
-    i18nNs: NS,
+    label: () => t(NS, "panel.conversations"),
     section: "primary",
     order: 10,
     icon: ({ active }) => <RailHomeGlyph active={active} />,
@@ -82,8 +81,7 @@ export function apply(ctx: Context): void {
   // #3：工程（L58）：工程列表与模板、共享文件夹等由 builtin.projects 提供，这里是面板本身。
   ctx.shell.registerRailItem({
     id: "projects",
-    label: t(NS, "panel.projects"),
-    i18nNs: NS,
+    label: () => t(NS, "panel.projects"),
     section: "primary",
     order: 20,
     icon: ({ active }) => <RailProjectFolderGlyph active={active} />,

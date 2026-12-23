@@ -37,7 +37,7 @@ import type { FlowRollbackAction } from "../modules/conversation-flow/api"
 import { FLOW_ROW_ACTIONS, type FlowRowActionEntry } from "../modules/conversation-flow/extension-points"
 import { useComposerDraft, useSessionFiles } from "../../../builtin.session-files/ui/modules/session-files/api"
 import { useSelectionQuoteTarget } from "@vantaloom/plugin-sdk/shared/context-menu-host"
-import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
+import { useT, useTranslateLabel } from "@vantaloom/plugin-sdk/shared/i18n"
 import { PanelLoadingState } from "@vantaloom/plugin-sdk/shared/loading-state"
 
 import {
@@ -234,13 +234,14 @@ export function DefaultConversationPanel(pane: ConversationPaneProps) {
 
   // 回退菜单：贡献的动作按顺序绑到这个会话上；智能体在干活时只有声明了 allowWhileRunning 的能用。
   const [rollbackTarget, setRollbackTarget] = React.useState<AgentConversationFlowEvent | null>(null)
+  const translateLabel = useTranslateLabel()
   const rollbackActions = React.useMemo<FlowRollbackAction[]>(
     () =>
       [...rollbackEntries]
         .sort((a, b) => (a.order ?? 100) - (b.order ?? 100))
         .map((entry) => ({
           id: entry.id,
-          label: entry.label,
+          label: translateLabel(entry.label),
           icon: entry.icon,
           disabledReason: snapshot.running && !entry.allowWhileRunning ? _t("rollback.stopFirst") : undefined,
           run: (event) => {
@@ -251,13 +252,13 @@ export function DefaultConversationPanel(pane: ConversationPaneProps) {
             }
             entry
               .run({ conversationId: id, event, restoreDraft: restoreMessageAndFocus, openPreview: () => setRollbackTarget(event) })
-              .then(() => ctx.shell.record("conversation", `回退 · ${entry.label}`))
+              .then(() => ctx.shell.record("conversation", `回退 · ${translateLabel(entry.label)}`))
               .catch((err: unknown) =>
                 toast.error(_t("rollback.failed", { error: err instanceof Error ? err.message : String(err) }))
               )
           },
         })),
-    [rollbackEntries, snapshot.running, id, restoreMessageAndFocus, hasDraftContent, ctx.shell, _t]
+    [rollbackEntries, snapshot.running, id, restoreMessageAndFocus, hasDraftContent, ctx.shell, translateLabel, _t]
   )
 
   const slotContext = React.useMemo<ComposerSlotContext>(

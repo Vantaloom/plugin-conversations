@@ -53,9 +53,9 @@ export function apply(ctx: Context): void {
     id: "input-requests",
     group: "extensions",
     order: 55,
-    label: t(NS, "settings.title"),
+    label: () => t(NS, "settings.title"),
     icon: MessageSquareWarningIcon,
-    description: t(NS, "settings.description"),
+    description: () => t(NS, "settings.description"),
     mode: "scroll",
     render: () => <ApprovalSettingsPage client={settingsClient} />,
   }
