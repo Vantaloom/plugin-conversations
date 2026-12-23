@@ -99,6 +99,17 @@ func (s *managedACPSession) turnContextText(ctx context.Context, promptText stri
 			})
 		}
 	}
+	// Built in: folders added or removed since this agent process started (session_folders.go).
+	if !isOfficial {
+		if text := s.foldersNotice(); text != "" {
+			s.mu.Lock()
+			told := s.injectedContext[foldersContextKey]
+			s.mu.Unlock()
+			if fp := noticeFingerprint(text); fp != told {
+				changes = append(changes, change{key: foldersContextKey, fp: fp, text: text})
+			}
+		}
+	}
 	for _, src := range s.host.turnContexts {
 		if src.key == "context-guardian" && !s.usesContextGuardian() {
 			continue

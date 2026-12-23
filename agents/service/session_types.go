@@ -33,7 +33,8 @@ type managedACPSession struct {
 	runtimeID          string
 	baseRuntimeID      string
 	nodeID             string
-	workspaceRoot      string
+	launchRoots        []string // the folders the process was started with
+	workspaceRoot      string   // the folders now (session_folders.go); under mu
 	workspaceRoots     []string
 	accessibleMachines []string
 	remoteMounts       []*commonv1.MachinePath
@@ -72,6 +73,7 @@ type managedACPSession struct {
 	subagentChoice              string
 	modelsBaked                 bool
 	restartOnModelChange        bool
+	builtinAgent                bool // isBuiltinAgent: every tool it has is Vantaloom's
 	hostSubagents               bool // dispatchesHostSubagents (the sub-agent model notice)
 	acceptsContextGuardian      bool // its adapter declares accepts_context_guardian
 	toolProfile                 *harness.ToolAssimilationProfile

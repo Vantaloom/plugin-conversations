@@ -74,7 +74,9 @@ func (h *Handler) StartTurn(
 			if strings.TrimSpace(cloned.GetLaunchConfigJson()) == "" && strings.TrimSpace(convItem.GetLaunchConfigJson()) != "" {
 				cloned.LaunchConfigJson = strings.TrimSpace(convItem.GetLaunchConfigJson())
 			}
-			if wokenTurn || len(cloned.GetWorkspaceRoots()) == 0 {
+			// The record has the conversation's folders: the workbench writes them there before it sends, and a folder the
+			// agent was given may not have reached the window that sends.
+			if wokenTurn || len(cloned.GetWorkspaceRoots()) == 0 || len(convItem.GetWorkspaceRoots()) > 0 {
 				cloned.WorkspaceRoots = slices.Clone(convItem.GetWorkspaceRoots())
 			}
 			// Always treat `builtin.conversations` as the single authoritative source of remote machine grants & mounts
@@ -187,12 +189,12 @@ func (h *Handler) StartTurn(
 	}
 
 	h.sessMu.Lock()
-	if len(roots) > 0 {
-		h.convRoots[convID] = roots
-	} else {
-		delete(h.convRoots, convID)
-	}
 	sess := h.sessions[convID]
+	var sessionRoots []string
+	var foldersInPlace bool
+	if sess != nil {
+		sessionRoots, foldersInPlace = sess.foldersInPlace(roots)
+	}
 	if sess != nil && !sess.modelsBaked {
 		wantSettings.conversationModels = "" // the agent reads its models per turn: nothing to restart for
 	}
@@ -203,7 +205,7 @@ func (h *Handler) StartTurn(
 		(turnReq.GetRuntimeId() != "" && sess.runtimeID != turnReq.GetRuntimeId()) ||
 		(reqTrack != acphostv1.AgentTrackMode_AGENT_TRACK_MODE_UNSPECIFIED && sess.trackMode != acphostv1.AgentTrackMode_AGENT_TRACK_MODE_UNSPECIFIED && sess.trackMode != reqTrack) ||
 		sess.launchAlias != currentAlias ||
-		!slices.Equal(sess.workspaceRoots, roots) ||
+		!foldersInPlace ||
 		sess.launchSettings != wantSettings ||
 		sess.needsRespawnForTools(toolView) ||
 		sess.needsRespawnForEffort(turnReq)) {
@@ -213,8 +215,17 @@ func (h *Handler) StartTurn(
 		sess = nil
 		go h.closeForRestart(old, restartForLaunch)
 	}
+	if sess != nil {
+		roots = sessionRoots
+	}
+	if len(roots) > 0 {
+		h.convRoots[convID] = roots
+	} else {
+		delete(h.convRoots, convID)
+	}
 	h.sessMu.Unlock()
 	if sess != nil {
+		sess.setFolders(roots)
 		sess.updateRemoteScopeWithExplicit(explicitMachines, accessibleMachines, remoteMounts)
 		sess.scheduleToolReload(toolView) // agents that re-list in place: flagged on this turn's prompt
 	}

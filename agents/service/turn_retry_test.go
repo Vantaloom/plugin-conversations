@@ -230,9 +230,13 @@ func (b *brittleHost) message(round, text string) {
 
 func (b *brittleHost) turn(round, text string) {
 	b.t.Helper()
-	_, _ = b.h.StartTurn(context.Background(), connect.NewRequest(&acphostv1.StartTurnRequest{
-		ConversationId: "c", RoundId: round, RuntimeId: "brittle", PromptText: text, ModelId: "m", WaitUntilComplete: true,
-	}))
+	b.turnWith(&acphostv1.StartTurnRequest{RoundId: round, PromptText: text})
+}
+
+func (b *brittleHost) turnWith(req *acphostv1.StartTurnRequest) {
+	b.t.Helper()
+	req.ConversationId, req.RuntimeId, req.ModelId, req.WaitUntilComplete = "c", "brittle", "m", true
+	_, _ = b.h.StartTurn(context.Background(), connect.NewRequest(req))
 }
 
 func (b *brittleHost) kinds() string {

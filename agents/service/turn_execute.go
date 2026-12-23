@@ -285,7 +285,8 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 	attachText, attachImages := s.promptAttachments(req.GetAttachments())
 	wirePrompt += attachText
 	// @文件 / @文件夹 / @会话 references in the user's text (prompt_references.go).
-	wirePrompt += s.host.promptReferences(ctx, s.conversationID, req.GetPromptText(), s.workspaceRoots, s.host.scratchpadOf(s.conversationID))
+	_, folders := s.folders()
+	wirePrompt += s.host.promptReferences(ctx, s.conversationID, req.GetPromptText(), folders, s.host.scratchpadOf(s.conversationID))
 	// Skills / memory / task-mode that changed since this agent process was last told (turn_context.go).
 	ctxText, ctxErr := s.turnContextText(ctx, req.GetPromptText())
 	if ctxErr != nil {

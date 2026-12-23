@@ -112,10 +112,11 @@ func (s *managedACPSession) registerClientHandlers() {
 		if !filepath.IsAbs(p.Path) {
 			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: "fs/read_text_file requires an absolute path"}
 		}
-		if len(s.workspaceRoots) == 0 {
+		root, roots := s.folders()
+		if len(roots) == 0 {
 			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: "no workspace folder is selected for this conversation"}
 		}
-		abs, err := harness.ResolveSafePath(p.Path, s.workspaceRoot, s.workspaceRoots)
+		abs, err := harness.ResolveSafePath(p.Path, root, roots)
 		if err != nil {
 			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: err.Error()}
 		}
@@ -130,8 +131,8 @@ func (s *managedACPSession) registerClientHandlers() {
 			Meta:           &commonv1.CommandMeta{TargetNodeId: "local"},
 			ConversationId: s.conversationID,
 			SessionId:      s.acpSessionID,
-			WorkspaceRoot:  s.workspaceRoot,
-			WorkspaceRoots: s.workspaceRoots,
+			WorkspaceRoot:  root,
+			WorkspaceRoots: roots,
 			ToolName:       "vantaloom_read_file",
 			ArgumentsJson:  string(argsBytes),
 			PreAuthorized:  false,
@@ -159,10 +160,11 @@ func (s *managedACPSession) registerClientHandlers() {
 		if !filepath.IsAbs(p.Path) {
 			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: "fs/write_text_file requires an absolute path"}
 		}
-		if len(s.workspaceRoots) == 0 {
+		root, roots := s.folders()
+		if len(roots) == 0 {
 			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: "no workspace folder is selected for this conversation"}
 		}
-		abs, err := harness.ResolveSafePath(p.Path, s.workspaceRoot, s.workspaceRoots)
+		abs, err := harness.ResolveSafePath(p.Path, root, roots)
 		if err != nil {
 			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: err.Error()}
 		}
@@ -198,8 +200,8 @@ func (s *managedACPSession) registerClientHandlers() {
 			Meta:           &commonv1.CommandMeta{TargetNodeId: "local"},
 			ConversationId: s.conversationID,
 			SessionId:      s.acpSessionID,
-			WorkspaceRoot:  s.workspaceRoot,
-			WorkspaceRoots: s.workspaceRoots,
+			WorkspaceRoot:  root,
+			WorkspaceRoots: roots,
 			ToolName:       "vantaloom_write_file",
 			ArgumentsJson:  string(argsBytes),
 			PreAuthorized:  true,
@@ -223,13 +225,13 @@ func (s *managedACPSession) registerClientHandlers() {
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: err.Error()}
 		}
-		cwd := s.workspaceRoot
+		root, roots := s.folders()
+		cwd := root
 		if cwd == "" {
 			cwd = s.processCwd
 		}
 		if strings.TrimSpace(p.Cwd) != "" {
-			allowedRoots := s.workspaceRoots
-			baseRoot := s.workspaceRoot
+			allowedRoots, baseRoot := roots, root
 			if len(allowedRoots) == 0 && s.processCwd != "" {
 				allowedRoots = []string{s.processCwd}
 				baseRoot = s.processCwd
