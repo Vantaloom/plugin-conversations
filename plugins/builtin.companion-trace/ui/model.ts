@@ -1,9 +1,8 @@
 // 轨迹的数据：会话事件 → 按轮分组的一行行调用；搜索框的筛选语法；时间的写法。纯函数，不碰界面。
 
-import { type AgentConversationFlowEvent, callsAwaitingApproval, foldPlans } from "../../builtin.conversations/ui/modules/conversation-flow/api"
+import { type AgentConversationFlowEvent, callsAwaitingApproval, foldPlans, hasApprovalLine } from "../../builtin.conversations/ui/modules/conversation-flow/api"
 
 import { pickTraceKind, type TraceKindEntry } from "./modules/companion-trace/extension-points"
-import { hasApprovalLine } from "./approval-line"
 import { flattenRoundGroups } from "./round-groups"
 import { t } from "@vantaloom/plugin-sdk/shared/i18n"
 import { NS } from "./i18n"
@@ -16,7 +15,7 @@ export interface TraceRow {
   entry: TraceKindEntry
   status: TraceStatus
   text: string
-  /** 下面还有一行「审批」（approval-line.ts）。 */
+  /** 下面还有一行「审批」（对话流的 approval-line.ts）。 */
   approval: boolean
   /** 在等用户批准，还没开始跑。 */
   awaitingApproval: boolean
@@ -224,7 +223,7 @@ export function fullTime(ms: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
-export { formatDuration } from "./duration"
+export { formatDuration } from "../../builtin.conversations/ui/modules/conversation-flow/api"
 
 /** 一段多行文字的第一行（行里显示用），去掉 Markdown 的行首记号。 */
 export function firstLine(text: string | undefined): string {

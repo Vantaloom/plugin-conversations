@@ -18,11 +18,10 @@ import { cn } from "@vantaloom/ui/lib/utils"
 import { HeaderIconButton } from "@vantaloom/plugin-sdk/plugins/sidebar/api"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 import { useT, useTranslateLabel } from "@vantaloom/plugin-sdk/shared/i18n"
-import { reasonWithFactors } from "../../builtin.conversations/ui/modules/conversation-flow/api"
+import { approvalLine, ApprovalText } from "../../builtin.conversations/ui/modules/conversation-flow/api"
 
 import { TraceGenericDetail } from "./builtin-kinds"
 import { TRACE_SLOTS, type TraceDetailProps } from "./modules/companion-trace/extension-points"
-import { approvalLine } from "./approval-line"
 import { CopyButton, TraceDetailSection } from "./detail-parts"
 import { MESSAGES, NS } from "./i18n"
 import { inspectionText, TraceInspectView } from "./inspect-view"
@@ -118,7 +117,7 @@ function TraceDetailHeader({
       <span className="min-w-0 truncate text-body font-medium text-foreground">{tl(row.entry.verb)}</span>
       {inspect ? <span className="shrink-0 text-label text-info-ink">{_t("action.inspectShort")}</span> : null}
       {row.awaitingApproval ? (
-        <span className="shrink-0 text-label text-info-ink">{_t("approval.awaiting")}</span>
+        <span className="shrink-0 text-label text-info-ink">{approvalLine(row.event, true).text}</span>
       ) : row.status === "running" ? (
         <span className="shrink-0 text-label text-info-ink">{_t("status.running")}</span>
       ) : row.status === "failed" ? (
@@ -158,10 +157,9 @@ function TraceDetailHeader({
 /** 审批经过的全文（列表里那一行放不下时截断）。 */
 function ApprovalDetail({ row }: { row: TraceRow }) {
   const _t = useT(NS)
-  const { text, rejected } = approvalLine(row.event, _t, reasonWithFactors, row.awaitingApproval)
   return (
-    <TraceDetailSection label={_t("kind.approval")} copy={text}>
-      <p className={cn("text-body whitespace-pre-wrap [overflow-wrap:anywhere]", rejected ? "text-destructive" : "text-foreground")}>{text}</p>
+    <TraceDetailSection label={_t("kind.approval")} copy={approvalLine(row.event, row.awaitingApproval).text}>
+      <ApprovalText event={row.event} awaiting={row.awaitingApproval} className="text-body" />
     </TraceDetailSection>
   )
 }

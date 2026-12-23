@@ -69,8 +69,11 @@ export { FlowRowLeadPrefix } from "../../flow/agent-conversation-flow/rows/row-l
 export { foldPlans } from "../../flow/agent-conversation-flow/helpers/plan-folding"
 /** 还在等用户批准的调用（事件 id）：它们还没开始跑。 */
 export { callsAwaitingApproval } from "../../flow/agent-conversation-flow/helpers/lead-folding"
-/** 自动审批的理由，写明具体是哪些风险因素。 */
-export { reasonWithFactors } from "../../flow/agent-conversation-flow/helpers/risk-factors"
+/** 一条命令的审批经过：一句话、写全文的样子、轨迹里这一行要不要写。 */
+export { approvalLine, hasApprovalLine } from "../../flow/agent-conversation-flow/approval/approval-line"
+export { ApprovalText } from "../../flow/agent-conversation-flow/approval/approval-text"
+/** 用时：320ms / 6.2s / 1m 41s。 */
+export { formatDuration } from "../../flow/agent-conversation-flow/approval/duration"
 export { FadeText } from "../../flow/agent-conversation-flow/rows/fade-text"
 export { ToolRunElapsed } from "../../flow/agent-conversation-flow/rows/tool-run-elapsed"
 

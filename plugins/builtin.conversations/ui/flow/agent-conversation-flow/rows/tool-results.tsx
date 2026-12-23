@@ -19,6 +19,8 @@ import { toast } from "@vantaloom/ui/components/sonner"
 import { copyTextToClipboard } from "@vantaloom/ui/lib/clipboard"
 import { ShellOutputContext, ShellOutputView, ToolResultVisibilityContext } from "../shell-output"
 import { ShellCommandText } from "../shell-highlight"
+import { hasApprovalDetail } from "../approval/approval-line"
+import { ApprovalText } from "../approval/approval-text"
 import { FlowSideActionsContext } from "../side-actions"
 
 import {
@@ -187,6 +189,12 @@ function ShellToolResultView({
           <div className="vtl-cmd-section">
             <div className="vtl-cmd-label">{_t("tool.input")}</div>
             <pre className="vtl-cmd-command">{meta.input}</pre>
+          </div>
+        ) : null}
+        {hasApprovalDetail(event) ? (
+          <div className="vtl-cmd-section" data-section="approval">
+            <div className="vtl-cmd-label">{_t("approval.title")}</div>
+            <ApprovalText event={event} className="text-label" />
           </div>
         ) : null}
         <div className="vtl-cmd-section" data-section="output">

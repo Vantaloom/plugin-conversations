@@ -21,9 +21,8 @@ import { cn } from "@vantaloom/ui/lib/utils"
 import { ChunkedRows } from "@vantaloom/plugin-sdk/shared/chunked-rows"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
-import { reasonWithFactors } from "../../builtin.conversations/ui/modules/conversation-flow/api"
+import { approvalLine } from "../../builtin.conversations/ui/modules/conversation-flow/api"
 
-import { approvalLine } from "./approval-line"
 import { NS } from "./i18n"
 import { inspectionText } from "./inspect-view"
 import {
@@ -41,8 +40,8 @@ export const traceRowHeight = (row: TraceRow) => TRACE_ROW_PX + (row.approval ? 
 
 /** 命令下面的「审批」：一行小字，放不下时悬停看全文，详情区也有全文。 */
 function ApprovalRow({ row }: { row: TraceRow }) {
-  const _t = useT(NS)
-  const { text, rejected } = approvalLine(row.event, _t, reasonWithFactors, row.awaitingApproval)
+  useT(NS) // 切换界面语言时重画
+  const { text, rejected } = approvalLine(row.event, row.awaitingApproval)
   return (
     <Hint label={text} side="left">
       <div

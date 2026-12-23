@@ -41,8 +41,8 @@ test("理由写明是哪些风险因素，跟着界面语言走", () => {
     reason("远端：命令含风险因素；语义护栏判定存在风险", ["network_access", "semantic_info_stealing"]),
     "远端：命令含风险因素（网络访问）；语义护栏判定存在风险（信息窃取）"
   )
-  // 还没有名字的原样写；理由自己说清了的不动。
-  assert.equal(reason("命令含风险因素", ["brand_new"]), "命令含风险因素（brand_new）")
+  // 还没有名字的不露代号；理由自己说清了的不动。
+  assert.equal(reason("命令含风险因素", ["force_flag", "brand_new"]), "命令含风险因素（强制标志、其他风险）")
   assert.equal(reason("参数解析失败", ["parse_error"]), "参数解析失败")
   setLocale("en")
   try {
