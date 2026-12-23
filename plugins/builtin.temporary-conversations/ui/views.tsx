@@ -4,7 +4,7 @@
 import * as React from "react"
 import { CircleAlertIcon, Loader2Icon, TimerIcon, TimerOffIcon } from "lucide-react"
 
-import { Input } from "@vantaloom/ui/components/input"
+import { NumberInput } from "@vantaloom/ui/components/number-input"
 import { SettingsCard, SettingsRow, SettingsRowLabel } from "@vantaloom/ui/components/settings-card"
 import { toast } from "@vantaloom/ui/components/sonner"
 import { cn } from "@vantaloom/ui/lib/utils"
@@ -14,7 +14,7 @@ import type { AgentRuntimeItemMenuContext, ConversationMenuContext } from "../..
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 
-import { type BadgeView, daysText, parseDays, THRESHOLD_DAYS_MAX, THRESHOLD_DAYS_MIN } from "./countdown"
+import { type BadgeView, daysToMinutes, minutesToDays, THRESHOLD_DAYS_MAX, THRESHOLD_DAYS_MIN } from "./countdown"
 import { NS } from "./i18n"
 import { TemporarySettingsClient } from "./settings-client"
 import type { TemporaryStore } from "./temporary-store"
@@ -124,16 +124,11 @@ export function ThresholdCard({
   const client = React.useMemo(() => new TemporarySettingsClient(ctx), [ctx])
   const [minutes, setMinutes] = React.useState<number | null>(null)
   const [error, setError] = React.useState<string | null>(null)
-  const [draft, setDraft] = React.useState("")
 
   React.useEffect(() => {
     let disposed = false
     client.thresholdMinutes(activeNode).then(
-      (m) => {
-        if (disposed) return
-        setMinutes(m)
-        setDraft(daysText(m))
-      },
+      (m) => !disposed && setMinutes(m),
       (err: unknown) => !disposed && setError(errorText(err))
     )
     return () => {
@@ -142,25 +137,17 @@ export function ThresholdCard({
   }, [activeNode, client])
 
   const label = _t("field.days")
-  const commit = () => {
-    if (minutes === null || draft.trim() === daysText(minutes)) return
-    const next = parseDays(draft)
-    if (next === null) {
-      toast.error(_t("error.range", { field: label, min: THRESHOLD_DAYS_MIN, max: THRESHOLD_DAYS_MAX }))
-      setDraft(daysText(minutes))
-      return
-    }
+  const save = (days: number) => {
     const prev = minutes
+    const next = daysToMinutes(days)
     setMinutes(next)
     client.saveThresholdMinutes(next).then(
       (saved) => {
         setMinutes(saved)
-        setDraft(daysText(saved))
         store.setNodeThreshold(activeNode, saved)
       },
       (err: unknown) => {
         setMinutes(prev)
-        setDraft(daysText(prev))
         toast.error(errorText(err))
       }
     )
@@ -182,21 +169,16 @@ export function ThresholdCard({
       ) : (
         <SettingsRow>
           <SettingsRowLabel>{label}</SettingsRowLabel>
-          <div className="flex shrink-0 items-center gap-2">
-            <Input
-              type="number"
-              min={THRESHOLD_DAYS_MIN}
-              max={THRESHOLD_DAYS_MAX}
-              step={1}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onBlur={commit}
-              onKeyDown={(e) => e.key === "Enter" && commit()}
-              aria-label={label}
-              className="h-8 w-24 text-right tabular-nums"
-            />
-            <span className="min-w-12 text-label text-muted-foreground">{_t("unit.days")}</span>
-          </div>
+          <NumberInput
+            aria-label={label}
+            value={minutesToDays(minutes)}
+            min={THRESHOLD_DAYS_MIN}
+            max={THRESHOLD_DAYS_MAX}
+            unit={_t("unit.days")}
+            onCommit={save}
+            onInvalid={() => toast.error(_t("error.range", { field: label, min: THRESHOLD_DAYS_MIN, max: THRESHOLD_DAYS_MAX }))}
+            className="w-28"
+          />
         </SettingsRow>
       )}
     </SettingsCard>

@@ -7,7 +7,7 @@ import { FileSlidersIcon, RotateCcwIcon, SaveIcon } from "lucide-react"
 
 import { Button } from "@vantaloom/ui/components/button"
 import { CodeEditor } from "@vantaloom/ui/components/code-editor"
-import { Input } from "@vantaloom/ui/components/input"
+import { NumberInput } from "@vantaloom/ui/components/number-input"
 import { toast } from "@vantaloom/ui/components/sonner"
 import { Switch } from "@vantaloom/ui/components/switch"
 import { useWorkbench } from "@vantaloom/workbench-kernel"
@@ -56,6 +56,7 @@ export function SnapshotRulesPage() {
   const [loadError, setLoadError] = React.useState<string | null>(null)
   const [text, setText] = React.useState("")
   const [saving, setSaving] = React.useState(false)
+  const [sizeInvalid, setSizeInvalid] = React.useState(false)
 
   React.useEffect(() => {
     let disposed = false
@@ -74,6 +75,8 @@ export function SnapshotRulesPage() {
 
   const parsed = React.useMemo(() => parseSettings(text), [text])
   const settings = parsed.settings
+  // 重置、或者改了下面的数据文件：框里换成新的数，之前打错的不算了。
+  React.useEffect(() => setSizeInvalid(false), [settings?.maxFileMB])
   const dirty = loaded !== null && text !== loaded.rulesJson
   const patch = (p: Partial<RuleSettings>) => setText((cur) => withSettings(cur, p))
 
@@ -110,7 +113,7 @@ export function SnapshotRulesPage() {
               <RotateCcwIcon />
               {_t("rules.reset")}
             </Button>
-            <Button type="button" size="sm" disabled={!dirty || saving || Boolean(parsed.error)} onClick={() => void save()}>
+            <Button type="button" size="sm" disabled={!dirty || saving || sizeInvalid || Boolean(parsed.error)} onClick={() => void save()}>
               <SaveIcon />
               {_t("rules.save")}
             </Button>
@@ -137,14 +140,17 @@ export function SnapshotRulesPage() {
               />
             </Row>
             <Row label={_t("rules.maxFileMB")}>
-              <Input
-                type="number"
+              <NumberInput
+                aria-label={_t("rules.maxFileMB")}
+                value={settings?.maxFileMB ?? null}
                 min={1}
                 max={64}
-                className="h-8 w-20 text-right tabular-nums"
                 disabled={!settings}
-                value={settings?.maxFileMB ?? ""}
-                onChange={(event) => patch({ maxFileMB: Number(event.target.value) })}
+                onValueChange={(maxFileMB) => {
+                  setSizeInvalid(Number.isNaN(maxFileMB))
+                  if (!Number.isNaN(maxFileMB)) patch({ maxFileMB })
+                }}
+                className="w-20"
               />
             </Row>
             <PatternField

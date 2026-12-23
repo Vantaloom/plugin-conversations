@@ -6,6 +6,7 @@ import { Loader2Icon, PlusIcon, TimerIcon, ListChecksIcon, XIcon } from "lucide-
 
 import { Button } from "@vantaloom/ui/components/button"
 import { Input } from "@vantaloom/ui/components/input"
+import { NumberInput } from "@vantaloom/ui/components/number-input"
 import { toast } from "@vantaloom/ui/components/sonner"
 import { cn } from "@vantaloom/ui/lib/utils"
 import { useWorkbench } from "@vantaloom/workbench-kernel"
@@ -43,17 +44,12 @@ export function ApprovalSettingsPage({ client: _rootClient }: { client?: Approva
   const [settings, setSettings] = React.useState<ApprovalSettingsView | null>(null)
   const [error, setError] = React.useState<string | null>(null)
   const [draft, setDraft] = React.useState("")
-  const [secondsDraft, setSecondsDraft] = React.useState("")
 
   React.useEffect(() => {
     let disposed = false
     client
       .load()
-      .then((s) => {
-        if (disposed) return
-        setSettings(s)
-        setSecondsDraft(String(s.timeoutSeconds || 60))
-      })
+      .then((s) => !disposed && setSettings(s))
       .catch((err: unknown) => !disposed && setError(err instanceof Error ? err.message : String(err)))
     return () => {
       disposed = true
@@ -82,16 +78,6 @@ export function ApprovalSettingsPage({ client: _rootClient }: { client?: Approva
     )
   }
 
-  const commitSeconds = () => {
-    const n = Math.round(Number(secondsDraft))
-    if (!Number.isFinite(n) || n < 5 || n > 3600) {
-      toast.error(_t("settings.secondsRange"))
-      setSecondsDraft(String(settings.timeoutSeconds || 60))
-      return
-    }
-    if (n !== settings.timeoutSeconds) save({ ...settings, timeoutSeconds: n })
-  }
-
   const addEntry = () => {
     const entry = draft.trim().replace(/\s+/g, " ")
     if (!entry) return
@@ -116,7 +102,7 @@ export function ApprovalSettingsPage({ client: _rootClient }: { client?: Approva
                     save({
                       ...settings,
                       timeoutMode: mode,
-                      timeoutSeconds: mode === "wait" ? settings.timeoutSeconds : settings.timeoutSeconds || Number(secondsDraft) || 60,
+                      timeoutSeconds: mode === "wait" ? settings.timeoutSeconds : settings.timeoutSeconds || 60,
                     })
                   }
                   className={cn(
@@ -129,20 +115,16 @@ export function ApprovalSettingsPage({ client: _rootClient }: { client?: Approva
               ))}
             </div>
             {settings.timeoutMode !== "wait" ? (
-              <div className="flex items-center gap-1.5">
-                <Input
-                  type="number"
-                  min={5}
-                  max={3600}
-                  value={secondsDraft}
-                  onChange={(e) => setSecondsDraft(e.target.value)}
-                  onBlur={commitSeconds}
-                  onKeyDown={(e) => e.key === "Enter" && commitSeconds()}
-                  aria-label={_t("settings.seconds")}
-                  className="h-8 w-20 text-right tabular-nums"
-                />
-                <span className="text-label text-muted-foreground">{_t("settings.secondsUnit")}</span>
-              </div>
+              <NumberInput
+                aria-label={_t("settings.seconds")}
+                value={settings.timeoutSeconds || null}
+                min={5}
+                max={3600}
+                unit={_t("settings.secondsUnit")}
+                onCommit={(timeoutSeconds) => save({ ...settings, timeoutSeconds })}
+                onInvalid={() => toast.error(_t("settings.secondsRange"))}
+                className="w-24"
+              />
             ) : null}
           </div>
         </div>

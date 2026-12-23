@@ -6,10 +6,10 @@ import {
   badgeView,
   clockStart,
   DAY_MS,
-  daysText,
+  daysToMinutes,
   HOUR_MS,
+  minutesToDays,
   parseCleanupError,
-  parseDays,
   remaining,
 } from "./countdown"
 
@@ -73,15 +73,9 @@ test("cleanup reasons split code and detail at the first ': '", () => {
   assert.deepEqual(parseCleanupError("running"), { code: "running", detail: "" })
 })
 
-test("threshold days: whole days 1–3650 in, minutes out; minutes back to days", () => {
-  assert.equal(parseDays("7"), WEEK_MINUTES)
-  assert.equal(parseDays(" 1 "), 1440)
-  assert.equal(parseDays("3650"), 3650 * 1440)
-  assert.equal(parseDays("0"), null)
-  assert.equal(parseDays("3651"), null)
-  assert.equal(parseDays("1.5"), null)
-  assert.equal(parseDays(""), null)
-  assert.equal(daysText(WEEK_MINUTES), "7")
-  assert.equal(daysText(1440), "1")
-  assert.equal(daysText(1), "0.0007")
+test("threshold days: days to minutes and back", () => {
+  assert.equal(daysToMinutes(7), WEEK_MINUTES)
+  assert.equal(minutesToDays(WEEK_MINUTES), 7)
+  assert.equal(minutesToDays(1440), 1)
+  assert.equal(minutesToDays(1), 0.0007)
 })

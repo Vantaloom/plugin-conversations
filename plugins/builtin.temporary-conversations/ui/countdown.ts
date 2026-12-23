@@ -74,16 +74,11 @@ export function badgeKey(v: BadgeView): string {
   }
 }
 
-/** 分钟数 → 天数输入框里的字（不是整天时带小数，只有测试会设成那样）。 */
-export function daysText(minutes: number): string {
-  return String(Math.round((minutes / (DAY_MS / MINUTE_MS)) * 10_000) / 10_000)
+/** 分钟数 → 天数（不是整天时带小数，只有测试会设成那样）。 */
+export function minutesToDays(minutes: number): number {
+  return Math.round((minutes / (DAY_MS / MINUTE_MS)) * 10_000) / 10_000
 }
 
-/** 天数输入框 → 分钟数；不是 1–3650 的整数时为 null。 */
-export function parseDays(raw: string): number | null {
-  const text = raw.trim()
-  if (!/^\d+$/.test(text)) return null
-  const days = Number(text)
-  if (days < THRESHOLD_DAYS_MIN || days > THRESHOLD_DAYS_MAX) return null
+export function daysToMinutes(days: number): number {
   return days * (DAY_MS / MINUTE_MS)
 }

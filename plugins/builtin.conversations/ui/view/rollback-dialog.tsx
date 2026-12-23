@@ -4,7 +4,9 @@ import { Button } from "@vantaloom/ui/components/button"
 import { Dialog, DialogContent, DialogTitle } from "@vantaloom/ui/components/dialog"
 import { Input } from "@vantaloom/ui/components/input"
 import { OptionSelect } from "@vantaloom/ui/components/option-select"
+import { Progress } from "@vantaloom/ui/components/progress"
 import { toast } from "@vantaloom/ui/components/sonner"
+import { Switch } from "@vantaloom/ui/components/switch"
 import { useConversations, type RollbackInput } from "../modules/conversation-data/api"
 import type { AgentConversationFlowEvent } from "../modules/conversation-flow/api"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
@@ -179,7 +181,7 @@ export function RollbackDialog({ conversationId: id, target, close, restoreDraft
           </div>
           {pending && <div role="status" className="grid gap-1 text-label">
             {progress?.total ? _t("rollback.progress", { phase: stage, done: String(progress.done), total: String(progress.total) }) : stage}
-            <progress className="h-1.5 w-full" max={Number(progress?.total || 1)} value={progress?.total ? Number(progress.done) : undefined} />
+            <Progress aria-label={stage} value={Number(progress?.done ?? 0)} max={Number(progress?.total ?? 0)} />
           </div>}
           {error && <div role="alert" className="text-label text-destructive">{error}</div>}
           {result && <div className="text-body">{_t("rollback.impact", { rounds: String(result.droppedRounds), events: String(result.droppedEvents) })}</div>}
@@ -205,7 +207,7 @@ export function RollbackDialog({ conversationId: id, target, close, restoreDraft
                     ? <div className="mb-2 break-all text-caption text-muted-foreground">{it.nodeId === "local" ? label("local") : it.nodeId} · {it.root}</div> : null}
                   <div className="flex flex-wrap items-center gap-3 text-label">
                     <label className="flex min-w-0 flex-1 items-center gap-2">
-                      <input type="checkbox" checked={checked} disabled={pending || it.blocked} onChange={(e) => choose(it, e.target.checked)} />
+                      <Switch checked={checked} disabled={pending || it.blocked} onCheckedChange={(on) => choose(it, on)} />
                       <span className="break-all font-mono">{rel}</span>
                     </label>
                     {it.directory && sort === "path" && <Button size="sm" variant="ghost" aria-label={rel} onClick={() => {
