@@ -165,3 +165,15 @@ func TestCompactSessionCompletesClearsInjectedTurnContextAndExitsRunning(t *test
 		t.Fatal("expected completed non-streaming compression row")
 	}
 }
+
+func TestBusyCompactionHasRetryReason(t *testing.T) {
+	h, _, _, cleanup := setupTestHost(t)
+	defer cleanup()
+	sess := fakeLiveSession(h, "busy", false)
+	sess.compacting = true
+	_, err := h.CompactSession(t.Context(), connect.NewRequest(&acphostv1.CompactSessionRequest{ConversationId: "busy"}))
+	e, ok := err.(*connect.Error)
+	if !ok || e.Code() != connect.CodeFailedPrecondition || e.Meta().Get("Vantaloom-Compaction-Reason") != "session-busy" {
+		t.Fatalf("missing session-busy reason: %v", err)
+	}
+}

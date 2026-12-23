@@ -301,7 +301,9 @@ func (h *Handler) CompactSession(
 	sess.mu.Lock()
 	if sess.activeTurn != nil || sess.compacting {
 		sess.mu.Unlock()
-		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("会话正在运行中，请等待本轮完成后再压缩上下文"))
+		busy := connect.NewError(connect.CodeFailedPrecondition, errors.New("会话正在运行中，请等待本轮完成后再压缩上下文"))
+		busy.Meta().Set("Vantaloom-Compaction-Reason", "session-busy")
+		return nil, busy
 	}
 	// While it compacts the conversation counts as busy: wakes, interjections and scheduled sends wait in the inbox
 	// and are handed over when it is done (inbox.go handOverWaiting).
