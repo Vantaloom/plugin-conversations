@@ -113,7 +113,7 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		seq:          seq,
 		runID:        runID,
 		roundID:      req.GetRoundId(),
-		modeID:       strings.TrimSpace(req.GetModeId()),
+		modeID:       turnPermissionMode(req.GetModeId()),
 		startedAt:    time.Now(),
 		promptCtx:    promptCtx,
 		cancelPrompt: cancelPrompt,
@@ -123,6 +123,7 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 	}
 	defer close(ts.doneCh)
 	s.activeTurn = ts
+	s.lastTurnMode = ts.modeID
 	if s.turnsStarted > 0 {
 		s.stderrTurnFrom = s.stderrTail.Len()
 	}
@@ -448,7 +449,8 @@ func (s *managedACPSession) trySteerInFlight(ctx context.Context, ts *turnState,
 		ts.roundID = newRound
 	}
 	if newMode := strings.TrimSpace(req.GetModeId()); newMode != "" {
-		ts.modeID = newMode
+		ts.modeID = turnPermissionMode(newMode)
+		s.lastTurnMode = ts.modeID
 	}
 	acpSID := s.acpSessionID
 	s.mu.Unlock()
@@ -468,6 +470,7 @@ func (s *managedACPSession) trySteerInFlight(ctx context.Context, ts *turnState,
 	if s.activeTurn == ts {
 		ts.roundID = prevRoundID
 		ts.modeID = prevModeID
+		s.lastTurnMode = prevModeID
 	}
 	s.mu.Unlock()
 	return false

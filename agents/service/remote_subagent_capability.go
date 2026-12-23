@@ -165,10 +165,7 @@ func (c *CapabilityHandler) resolveParentTurnTemplate(
 		}
 		roots := slices.Clone(sess.workspaceRoots)
 		rtID := sess.runtimeID
-		modeID := ""
-		if sess.activeTurn != nil {
-			modeID = sess.activeTurn.modeID
-		}
+		modeID := sess.lastTurnMode
 		launchCfg := sess.launchConfigJSON
 		sess.mu.Unlock()
 		if len(roots) == 0 {

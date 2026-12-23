@@ -96,10 +96,9 @@ func (s *managedACPSession) openAgentTurn(p acp.AgentTurnStartedParams, template
 		openTools:    make(map[string]*trackedToolEvent),
 		agent:        &agentTurn{id: adapterkit.FirstNonEmpty(strings.TrimSpace(p.TurnID), noteID), ended: make(chan struct{})},
 	}
-	if template != nil {
-		ts.modeID = strings.TrimSpace(template.GetModeId())
-	}
+	ts.modeID = turnPermissionMode(template.GetModeId())
 	s.activeTurn = ts
+	s.lastTurnMode = ts.modeID
 	if s.turnsStarted > 0 {
 		s.stderrTurnFrom = s.stderrTail.Len()
 	}

@@ -547,7 +547,7 @@ func TestHelperACPServerProcess(t *testing.T) {
 				ToolCall: acp.PermissionToolCall{
 					ToolCallID: "perm_1",
 					Title:      "Write via_http.txt and run echo",
-					Kind:       "edit",
+					Kind:       "execute",
 					Locations:  []acp.ToolCallLocation{{Path: targetAbs, Line: 1}},
 				},
 				Options: []acp.PermissionOption{

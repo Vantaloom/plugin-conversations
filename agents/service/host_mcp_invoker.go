@@ -42,7 +42,8 @@ func (h *Handler) activeTurnModeAndContext(conversationID string) (string, conte
 	return mode, ctx
 }
 
-// activeTurnInfo is the running turn's permission mode, prompt context and round id (all empty when idle).
+// activeTurnInfo is the running turn's permission mode, prompt context and round id. When idle there is only the mode,
+// the last turn's (a background task that calls a tool is still under what the user picked).
 func (h *Handler) activeTurnInfo(conversationID string) (string, context.Context, string) {
 	if strings.TrimSpace(conversationID) == "" {
 		return "", nil, ""
@@ -56,7 +57,7 @@ func (h *Handler) activeTurnInfo(conversationID string) (string, context.Context
 	sess.mu.Lock()
 	defer sess.mu.Unlock()
 	if sess.activeTurn == nil {
-		return "", nil, ""
+		return sess.lastTurnMode, nil, ""
 	}
 	return sess.activeTurn.modeID, sess.activeTurn.promptCtx, sess.activeTurn.roundID
 }

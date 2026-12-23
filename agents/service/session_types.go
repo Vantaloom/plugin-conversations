@@ -98,6 +98,7 @@ type managedACPSession struct {
 	closed             bool
 	superseded         atomic.Bool
 	activeTurn         *turnState
+	lastTurnMode       string             // the running turn's permission mode, kept when it ends: a background task may still call tools
 	taskModeEvalCancel context.CancelFunc // cancels an in-flight L82 post-turn reflection when Stop is clicked
 	lastTurnReply      turnReply
 	// agentModeID: the mode the agent last said it switched itself to (current_mode_update); "" until it does.

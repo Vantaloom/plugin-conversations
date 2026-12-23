@@ -71,7 +71,9 @@ func TestEveryCommandComesBackWithItsApproval(t *testing.T) {
 
 	expect("unrestricted", trailOf(t, h, "unrestricted", "vantaloom_exec", push, nil), trailUnrestricted, trailExecuted)
 	expect("the agent's own auto mode", trailOf(t, h, "auto", "vantaloom_exec", push, func(r *harnessv1.CallCapabilityToolRequest) { r.AgentNativeAuto = true }), trailAgentAuto, trailExecuted)
-	expect("no mode", trailOf(t, h, "", "vantaloom_exec", push, nil), trailPolicy, trailExecuted)
+	// Nobody named a mode, or named one we do not know: approval mode, never unasked.
+	expect("no mode", trailOf(t, h, "", "vantaloom_exec", push, nil), trailGate, trailExecuted)
+	expect("an unknown mode", trailOf(t, h, "manual", "vantaloom_exec", push, nil), trailGate, trailExecuted)
 
 	got := trailOf(t, h, "auto", "vantaloom_exec", push, nil)
 	expect("auto-approval", got, trailGate, trailExecuted)

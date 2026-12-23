@@ -109,6 +109,7 @@ func (h *Handler) StartTurn(
 	turnReq.WorkspaceRoots = roots
 	turnReq.RemoteWorkspaces = remoteMounts
 	turnReq.AccessibleMachineIds = explicitMachines
+	turnReq.ModeId = turnPermissionMode(turnReq.GetModeId())
 	h.setConvRemoteScopeWithExplicit(convID, explicitMachines, accessibleMachines, remoteMounts)
 	ovState, _ := h.overridesStore.Get()
 	ovEffective, hasOv, turnBaseRtID := resolveEffectiveOverrideForTurn(turnReq, ovState)

@@ -168,10 +168,7 @@ func (s *managedACPSession) mirrorSubagentUpdate(parentToolCallID string, u acp.
 		return
 	}
 	s.mu.Lock()
-	mode := ""
-	if s.activeTurn != nil {
-		mode = s.activeTurn.modeID
-	}
+	mode := s.lastTurnMode
 	s.mu.Unlock()
 
 	s.mirrorMu.Lock()

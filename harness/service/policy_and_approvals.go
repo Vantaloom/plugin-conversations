@@ -53,12 +53,19 @@ func isUnrestrictedPermissionMode(modeID string) bool {
 	}
 }
 
-func isApprovalEditPermissionMode(modeID string) bool {
+// isApprovalPermissionMode: auto and danger mode have to be named; everything else — no mode, an unknown one — is
+// approval mode, so a caller that does not say which mode the user picked never runs commands unasked.
+func isApprovalPermissionMode(modeID string) bool {
+	return !isAutoPermissionMode(modeID) && !isUnrestrictedPermissionMode(modeID)
+}
+
+// isNamedPermissionMode: the caller named one of the three modes.
+func isNamedPermissionMode(modeID string) bool {
 	switch strings.ToLower(strings.TrimSpace(modeID)) {
 	case "acceptedits", "accept-edits", "accept_edits", "approval":
 		return true
 	default:
-		return false
+		return !isApprovalPermissionMode(modeID)
 	}
 }
 
@@ -174,6 +181,12 @@ func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeReque
 		return policyVerdict{decision: security.DecisionAllow}
 	}
 	unknownRisk := policyVerdict{security.DecisionDeny, "unknown tool risk level", trailPolicy, "unknown tool risk level"}
+	defaultAction, known := pol.defaultAction(def.RiskLevel)
+	// Nobody named the mode: a policy default that asks or forbids stands; one that allows does not let a command
+	// through unasked — that call is in approval mode (below).
+	if known && defaultAction != "allow" && !isNamedPermissionMode(req.ModeID) {
+		return byAction(defaultAction, "", trailPolicy, "")
+	}
 	// L75: approval and auto mode go to builtin.auto-approval (gate_delegate.go).
 	if h.delegatesGate(req) {
 		if def.RiskLevel == security.RiskWorkspaceWrite {
@@ -200,7 +213,7 @@ func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeReque
 			return unknownRisk
 		}
 	}
-	if isApprovalEditPermissionMode(req.ModeID) {
+	if isApprovalPermissionMode(req.ModeID) {
 		switch def.RiskLevel {
 		case security.RiskWorkspaceWrite:
 			return policyVerdict{decision: security.DecisionAllow}
@@ -217,25 +230,30 @@ func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeReque
 		}
 	}
 
-	var defaultAction string
-	switch def.RiskLevel {
-	case security.RiskDestructive:
-		defaultAction = pol.DefaultDestructiveAction
-	case security.RiskSystemExec:
-		defaultAction = pol.DefaultExecAction
-	case security.RiskExternalNetwork:
-		defaultAction = pol.DefaultNetworkAction
-	case security.RiskWorkspaceWrite:
-		defaultAction = pol.DefaultWriteAction
-	default:
-		// FAIL-CLOSED on unknown risk level
-		return unknownRisk
+	if !known {
+		return unknownRisk // FAIL-CLOSED on unknown risk level
 	}
 	source := trailPolicy
 	if isAutoPermissionMode(req.ModeID) && req.AgentNativeAuto {
 		source = trailAgentAuto
 	}
 	return byAction(defaultAction, "", source, "")
+}
+
+// defaultAction is what the policy does with a call of this risk no rule matched; false for a risk level it does not know.
+func (p PersistedPolicy) defaultAction(risk security.RiskLevel) (string, bool) {
+	switch risk {
+	case security.RiskDestructive:
+		return p.DefaultDestructiveAction, true
+	case security.RiskSystemExec:
+		return p.DefaultExecAction, true
+	case security.RiskExternalNetwork:
+		return p.DefaultNetworkAction, true
+	case security.RiskWorkspaceWrite:
+		return p.DefaultWriteAction, true
+	default:
+		return "", false
+	}
 }
 
 // grantedAlready consumes a grant the user gave earlier (「总是同意」 on a card, or an ACP pre-grant) for this tool,

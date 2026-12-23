@@ -183,6 +183,18 @@ func isAutoEditPermissionMode(modeID string) bool {
 	}
 }
 
+// turnPermissionMode is the mode a turn runs in: auto and danger mode have to be named, everything else is approval
+// mode. An empty mode means nobody picked one — a conversation no turn ever ran in (one that vantaloom_session_create or
+// a fork made, woken by a message) or one recorded before the mode was kept — and an unknown one says nothing about
+// what the user allowed.
+func turnPermissionMode(modeID string) string {
+	modeID = strings.TrimSpace(modeID)
+	if isBypassPermissionMode(modeID) || isAutoEditPermissionMode(modeID) {
+		return modeID
+	}
+	return "acceptEdits"
+}
+
 func normalizeModeKey(s string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
 	s = strings.ReplaceAll(s, "-", "")

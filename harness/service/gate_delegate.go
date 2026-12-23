@@ -43,7 +43,7 @@ func (h *Handler) delegatesGate(req harness.InvokeRequest) bool {
 	switch {
 	case isAutoPermissionMode(req.ModeID):
 		return !req.AgentNativeAuto
-	case isApprovalEditPermissionMode(req.ModeID):
+	case isApprovalPermissionMode(req.ModeID):
 		return h.autoApproval != nil
 	default:
 		return false
