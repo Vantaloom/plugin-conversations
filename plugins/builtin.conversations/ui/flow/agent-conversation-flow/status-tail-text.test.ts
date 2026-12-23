@@ -9,10 +9,17 @@ import {
   failedLineLabel,
   formatOutputStall,
   metaStatusCode,
+  redactErrorDetail,
   retryHTTPStatus,
 } from "./status-tail-text"
 import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
 import { MESSAGES, NS } from "../i18n"
+
+test("重试行保留故障信息，悬停和复制前隐藏凭据", () => {
+  const detail = redactErrorDetail('HTTP 429 https://someone:secret@example.test/api?token=lost\nAuthorization: Bearer hidden\n{"api_key":"private"}')
+  assert.match(detail, /HTTP 429/)
+  assert.doesNotMatch(detail, /someone|secret|lost|hidden|private/)
+})
 
 registerMessages(NS, MESSAGES)
 

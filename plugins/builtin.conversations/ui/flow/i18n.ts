@@ -2,6 +2,13 @@ export const NS = "conversation-flow"
 
 export const MESSAGES = {
   zh: {
+    "tail.unbounded": "正在重试第 {attempt} 次",
+    "tail.wait": "{seconds} 秒",
+    "tail.auth": "服务拒绝了请求。请检查密钥有效期、访问权限和所选渠道。",
+    "tail.limit": "模型服务正在限流。请稍后再试，或检查配额与并发设置。",
+    "tail.upstream": "模型服务暂时不可用。请检查服务状态和所选代理。",
+    "tail.config": "请核对渠道的服务地址、协议、模型名和代理设置。",
+    "tail.unknown": "请先核对上一步是否已经执行，避免重复操作。",
     "fileList.changed": "改动",
     "fileList.verbSuffix": "了",
     "fileList.filesSuffix": "个文件",
@@ -351,6 +358,13 @@ export const MESSAGES = {
     "tail.retried": "{title}（已重试 {done} 次）",
   },
   en: {
+    "tail.unbounded": "Retry {attempt} in progress",
+    "tail.wait": "{seconds}s",
+    "tail.auth": "Access denied. Check credential expiry, permissions and the selected channel.",
+    "tail.limit": "Rate limit reached. Wait or check your quota and concurrency limits.",
+    "tail.upstream": "Model service unavailable. Check service status and the selected proxy.",
+    "tail.config": "Verify the channel URL, protocol, model and proxy settings.",
+    "tail.unknown": "Check the last operation before continuing to avoid running it twice.",
     "fileList.changed": "Changes",
     "fileList.verbSuffix": " ",
     "fileList.filesSuffix": " files",

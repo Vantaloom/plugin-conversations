@@ -45,7 +45,8 @@ export type ConversationStatusTailState =
   | {
       mode: "retry"
       retryAttempt: number
-      retryMax: number
+      retryMax?: number
+      retryAtMs?: number
       errorDetail: string
       httpStatus?: number
     }
@@ -127,7 +128,8 @@ export function deriveStatusTail(
       return {
         mode: "retry",
         retryAttempt: event.retryAttempt ?? 1,
-        retryMax: event.retryMax ?? 1,
+        retryMax: event.retryMax,
+        retryAtMs: event.retryAtMs,
         errorDetail,
         httpStatus: retryHTTPStatus(event.httpStatus, errorDetail),
       }

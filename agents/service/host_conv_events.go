@@ -71,12 +71,13 @@ func (h *Handler) showRetry(convID, roundID, runID, runtimeID, evID string, u ac
 	h.upsertRetryEvent(convID, roundID, runID, runtimeID, evID, detail,
 		extractMetaInt(u.Meta, "attempt", "retryAttempt"),
 		extractMetaInt(u.Meta, "maxRetries", "retryMax", "max_retries"),
-		extractMetaInt(u.Meta, "httpStatus", "errorStatus", "error_status"))
+		extractMetaInt(u.Meta, "httpStatus", "errorStatus", "error_status"),
+		extractMetaInt(u.Meta, "retryDelayMs", "retry_delay_ms"))
 }
 
 func (h *Handler) upsertRetryEvent(
 	convID, roundID, runID, runtimeID, evID, detail string,
-	attempt, maxRetries, httpStatus int,
+	attempt, maxRetries, httpStatus, delayMs int,
 ) {
 	if h.convClient == nil || strings.TrimSpace(convID) == "" {
 		return
@@ -89,6 +90,9 @@ func (h *Handler) upsertRetryEvent(
 	}
 	if maxRetries > 0 {
 		payloadMap["retryMax"] = maxRetries
+	}
+	if delayMs > 0 {
+		payloadMap["retryAtMs"] = time.Now().UnixMilli() + int64(delayMs)
 	}
 	if httpStatus >= 400 && httpStatus <= 599 && httpStatus != 424 {
 		metaStr = fmt.Sprintf("%d", httpStatus)

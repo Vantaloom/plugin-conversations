@@ -7,15 +7,14 @@ import { cn } from "@vantaloom/ui/lib/utils"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 import { NS } from "../i18n"
-import { errorTooltipText, formatOutputStall } from "./status-tail-text"
+import { errorTooltipText, formatOutputStall, redactErrorDetail } from "./status-tail-text"
 
 /**
  * 对话里的一行状态：运行中钉在最后一条消息下方的「尾巴」，以及（#121 起）重试用完
  * 后落进转录的那条错误行——两者同一种长相。
  *
  *  - "retry": dot-matrix anim (RED) + `正在进行重试...（x/N）` + `HTTP 403`（有状态码
- *    时）+ a click-to-copy affordance that copies the FULL error text to the
- *    clipboard; hovering it shows that full text in a tooltip (#120).
+ *    时）+ 点击复制错误，悬停查看详情和建议（#120）。两者都先隐藏凭据。
  *  - "failed"（#121）: 同上，但点阵是静止的红色 ×（终态，不该还在动）+ 调用方给的
  *    标签（「重试次数耗尽（3/3）」/「请求失败」）+ 相邻同类折叠的「× N」+ 可选的
  *    重试图标按钮（只有结束最近一次运行的那条错误才给）。
@@ -39,6 +38,7 @@ export type ConversationStatusTailProps = {
   retryAttempt?: number
   /** retry: configured max retries. */
   retryMax?: number
+  retryAtMs?: number
   /** retry / failed: the full error text to copy to clipboard on click (not displayed). */
   errorDetail?: string
   /** retry / failed: upstream HTTP status, shown as「HTTP 403」before the copy affordance. */
@@ -80,6 +80,7 @@ function ConversationStatusTail({
   activity,
   retryAttempt,
   retryMax,
+  retryAtMs,
   errorDetail,
   httpStatus,
   repeatCount,
@@ -92,13 +93,30 @@ function ConversationStatusTail({
   const isFailed = mode === "failed"
   const isError = isRetry || isFailed
   const text = isRetry
-    ? _t("tail.retrying", { attempt: retryAttempt ?? 1, max: retryMax ?? 1 })
+    ? retryMax ? _t("tail.retrying", { attempt: retryAttempt ?? 1, max: retryMax }) : _t("tail.unbounded", { attempt: retryAttempt ?? 1 })
     : (label ?? (isFailed ? _t("error.requestFailed") : _t("phase.working")))
   const stall = useOutputStall(mode === "working" ? outputSince : null)
   const loaderVariant = isError
     ? STATUS_TAIL_VARIANT.retrying
     : STATUS_TAIL_VARIANT[activity ?? "working"]
   const repeat = isFailed && repeatCount && repeatCount > 1 ? repeatCount : 0
+  const detail = React.useMemo(() => isError ? redactErrorDetail(errorDetail ?? "") : "", [isError, errorDetail])
+  const hint = httpStatus === 401 || httpStatus === 403 ? "tail.auth" :
+    httpStatus === 429 ? "tail.limit" : httpStatus && httpStatus >= 500 ? "tail.upstream" :
+    httpStatus === 400 || httpStatus === 404 || httpStatus === 424 ? "tail.config" : "tail.unknown"
+  const [now, setNow] = React.useState(Date.now)
+  React.useEffect(() => {
+    if (!isRetry || !retryAtMs || retryAtMs <= Date.now()) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => {
+      const ts = Date.now()
+      setNow(ts)
+      if (ts >= retryAtMs) window.clearInterval(timer)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [isRetry, retryAtMs])
+  const wait = isRetry && retryAtMs && retryAtMs > now
+    ? _t("tail.wait", { seconds: Math.ceil((retryAtMs - now) / 1000) }) : ""
 
   const [copied, setCopied] = React.useState(false)
   const resetTimer = React.useRef<number | undefined>(undefined)
@@ -111,7 +129,7 @@ function ConversationStatusTail({
   }, [])
 
   const onCopy = React.useCallback(() => {
-    const value = (errorDetail ?? "").trim()
+    const value = detail
     if (!value) {
       return
     }
@@ -123,7 +141,7 @@ function ConversationStatusTail({
       }
       resetTimer.current = window.setTimeout(() => setCopied(false), 1800)
     })
-  }, [errorDetail])
+  }, [detail])
 
   const showCopy = isError && Boolean((errorDetail ?? "").trim())
   const hasStatus = isError && typeof httpStatus === "number"
@@ -136,7 +154,7 @@ function ConversationStatusTail({
     labelRef,
     statusRef,
     hasStatus,
-    `${text}|${stall}|${copied}|${repeat}|${httpStatus}|${Boolean(onRetry)}`
+    `${text}|${wait}|${stall}|${copied}|${repeat}|${httpStatus}|${Boolean(onRetry)}`
   )
 
   return (
@@ -165,6 +183,7 @@ function ConversationStatusTail({
       />
       <span ref={labelRef} className="min-w-0 truncate">
         {text}
+        {wait && <span aria-hidden="true" className="tabular-nums"> · {wait}</span>}
         {/* 每秒都在变：不进 aria-live 的播报（否则读屏每秒念一遍）。 */}
         {stall ? (
           <span aria-hidden="true" className="tabular-nums">
@@ -190,7 +209,7 @@ function ConversationStatusTail({
       ) : null}
       {showCopy ? (
         <Hint
-          label={errorTooltipText(errorDetail ?? "")}
+          label={_t(hint) + "\n\n" + errorTooltipText(detail)}
           align="start"
           className="max-h-[60vh] max-w-[min(36rem,calc(100vw-2rem))] font-mono leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]"
         >

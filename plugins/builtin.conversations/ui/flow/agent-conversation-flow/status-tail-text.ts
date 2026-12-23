@@ -52,6 +52,16 @@ export function formatOutputStall(idleMs: number): string {
 /** tooltip 里放得下的报错原文上限；更长的截断并提示复制可得全文。 */
 export const ERROR_TOOLTIP_MAX_CHARS = 4000
 
+/** Keep useful server details while removing credentials and signed URL parameters. */
+export function redactErrorDetail(raw: string): string {
+  return raw.trim()
+    .replace(/(https?:\/\/)[^/\s@]+@/gi, "$1***@")
+    .replace(/(https?:\/\/[^\s?#]+)[?#][^\s]*/gi, "$1?***")
+    .replace(/((?:authorization|cookie|x-api-key)["']?\s*[:=]\s*)[^\r\n]*/gi, "$1***")
+    .replace(/((?:api[_-]?key|password|access[_-]?token|refresh[_-]?token|secret|token)["']?\s*[:=]\s*["']?|\bbearer\s+)[^\s'",}&]+/gi, "$1***")
+    .replace(/\bsk-[\w-]{10,}/g, "***")
+}
+
 export function errorTooltipText(detail: string): string {
   const text = detail.trim()
   if (text.length <= ERROR_TOOLTIP_MAX_CHARS) {

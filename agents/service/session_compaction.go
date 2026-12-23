@@ -364,6 +364,9 @@ func (h *Handler) CompactSession(
 		if errors.As(err, &rpcErr) && rpcErr.Code == acp.CodeMethodNotFound {
 			return h.compactExternalACPSessionViaRotation(ctx, compactCtx, sess, convID, roundID, modelID, req.Msg.GetModeId(), effort, preTokens)
 		}
+		if errors.As(err, &rpcErr) && strings.Contains(strings.ToLower(rpcErr.Message), "nothing to compact (session too small)") {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("暂时没有足够的旧消息可压缩。上下文用量还包含工具和系统说明，可以继续对话，积累更多历史后再试。"))
+		}
 		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 

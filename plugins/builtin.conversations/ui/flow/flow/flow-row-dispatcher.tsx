@@ -120,6 +120,7 @@ export function FlowRowDispatcher({
             retryMax={
               statusTail.mode === "retry" ? statusTail.retryMax : undefined
             }
+            retryAtMs={statusTail.mode === "retry" ? statusTail.retryAtMs : undefined}
             errorDetail={
               statusTail.mode === "retry" ? statusTail.errorDetail : undefined
             }
