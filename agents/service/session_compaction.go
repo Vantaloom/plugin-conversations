@@ -94,7 +94,7 @@ func (s *managedACPSession) handleCompactionUpdate(u acp.NormalizedUpdate) {
 // left in the context) for the trace; "" when it reported nothing.
 func compactionPayload(meta map[string]any) string {
 	info := map[string]any{}
-	for _, k := range []string{"trigger", "preTokens", "postTokens", "summary"} {
+	for _, k := range []string{"trigger", "preTokens", "postTokens", "summary", "earlierSummaries"} {
 		if v, ok := meta[k]; ok && v != nil && v != "" {
 			info[k] = v
 		}

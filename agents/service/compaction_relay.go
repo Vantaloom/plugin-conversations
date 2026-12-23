@@ -33,6 +33,7 @@ func compactionCut(ev *conversationsv1.ConversationEventItem) (contextCut, bool)
 		Compaction struct {
 			Summary string `json:"summary"`
 			Trigger string `json:"trigger"`
+			Earlier string `json:"earlierSummaries"`
 		} `json:"compaction"`
 	}
 	if json.Unmarshal([]byte(ev.GetPayloadJson()), &payload) != nil {
@@ -45,6 +46,9 @@ func compactionCut(ev *conversationsv1.ConversationEventItem) (contextCut, bool)
 	// Every agent names its own reasons ("auto", "overflow", its own name…), so it is the run the event belongs to
 	// that tells: only a compaction made while a turn ran has one; the user's /compact runs outside of any.
 	trigger := payload.Compaction.Trigger
+	if old := strings.TrimSpace(payload.Compaction.Earlier); trigger != "manual" && old != "" && len(old) <= 4096 && !strings.Contains(summary, old) {
+		summary = "Earlier notes for reference only. The latest summary supersedes them.\n" + old + "\n\nLatest summary\n" + summary
+	}
 	midTurn := trigger == "auto" || (trigger != "manual" && strings.TrimSpace(ev.GetRunId()) != "")
 	return contextCut{summary: summary, midTurn: midTurn}, true
 }

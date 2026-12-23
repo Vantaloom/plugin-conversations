@@ -237,3 +237,21 @@ func TestSafeHandoffKeepsTheWholeSummary(t *testing.T) {
 		t.Fatalf("handoff (%d bytes) = %.300s", len(text), text)
 	}
 }
+
+func TestReplayKeepsLinkedNotesAndLatestTaskWithoutRawHistory(t *testing.T) {
+	store := newFullRelayConvStore()
+	h := relayHandler(t, store)
+	payload := compactionPayload(map[string]any{"trigger": "codex", "summary": "current work", "earlierSummaries": "earlier artifact"})
+	seedRounds(store, "linked", [][]relayEv{
+		{{"user", "raw input", "", ""}, {"assistant", "old output", "done", ""}},
+		{{"user", "latest task", "", ""}, {"compression", "compact", "done", payload}},
+	})
+	rounds, _, _, err := h.loadCanonicalRounds(context.Background(), "linked", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := rounds[0].GetItems()[0].GetText()
+	if !strings.Contains(text, "earlier artifact") || !strings.Contains(text, "current work") || strings.Contains(text, "raw input") || len(rounds) != 1 || len(rounds[0].GetItems()) != 2 {
+		t.Fatal(text)
+	}
+}
