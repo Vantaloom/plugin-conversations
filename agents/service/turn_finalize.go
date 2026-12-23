@@ -231,6 +231,8 @@ func (h *Handler) appendStructuredTurnError(
 	}
 	title := "执行中断"
 	switch {
+	case errors.Is(turnErr, errEmptyReply):
+		title = errEmptyReply.Error()
 	case strings.Contains(lower, "stream_truncated") || strings.Contains(lower, "stream_interrupted") || strings.Contains(lower, "unexpected_eof") || strings.Contains(lower, "unexpected eof") || strings.Contains(lower, "stream cut") || strings.Contains(lower, "incomplete chunked read"):
 		title = "流式输出中途中断"
 	case strings.Contains(lower, "no enabled model route matches"):

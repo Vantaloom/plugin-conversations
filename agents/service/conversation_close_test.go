@@ -254,6 +254,7 @@ func TestHelperHoldingAgent(t *testing.T) {
 			text.WriteString(b.Text)
 		}
 		if !strings.Contains(text.String(), "hold") {
+			_ = peer.Notify(acp.MethodSessionUpdate, map[string]any{"sessionId": p.SessionID, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": acp.TextBlock("ok")}})
 			return acp.SessionPromptResult{StopReason: "end_turn"}, nil
 		}
 		mu.Lock()

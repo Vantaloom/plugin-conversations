@@ -54,6 +54,18 @@ func isHostStartedTurn(ctx context.Context) bool {
 	return v
 }
 
+// withTurnOrigin carries who started a turn (the host, a task-mode continuation) over to the context it runs in: it
+// outlives the call that started it.
+func withTurnOrigin(ctx, started context.Context) context.Context {
+	if isHostStartedTurn(started) {
+		ctx = hostStartedTurn(ctx)
+	}
+	if isAutoContinuedTurn(started) {
+		ctx = autoContinuedTurn(ctx)
+	}
+	return ctx
+}
+
 func (h *Handler) conversationClosed(convID string) bool {
 	h.sessMu.Lock()
 	defer h.sessMu.Unlock()

@@ -44,6 +44,7 @@ type turnState struct {
 	lastReply       string // text of the latest reply segment (what a sub-agent hands back)
 	resolvedModelID string
 	sawUsageUpdate  bool
+	sawOutput       bool // the agent showed or did something
 
 	openTools map[string]*trackedToolEvent // toolCallId -> trackedToolEvent
 
@@ -295,8 +296,8 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 	// @文件 / @文件夹 / @会话 references in the user's text (prompt_references.go).
 	_, folders := s.folders()
 	wirePrompt += s.host.promptReferences(ctx, s.conversationID, req.GetPromptText(), folders, s.host.scratchpadOf(s.conversationID))
-	// Skills / memory / task-mode that changed since this agent process was last told (turn_context.go).
 	told := s.toldContext()
+	// Skills / memory / task-mode that changed since this agent process was last told (turn_context.go).
 	ctxText, ctxErr := s.turnContextText(ctx, req.GetPromptText())
 	if ctxErr != nil {
 		close(stopFlusher)
@@ -396,6 +397,13 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		}
 	}
 
+	s.mu.Lock()
+	sawOutput := ts.sawOutput
+	s.mu.Unlock()
+	if promptErr == nil && promptRes.StopReason != "cancelled" && !sawOutput && expectsReply(ctx, req.GetPromptText()) {
+		promptErr = errEmptyReply
+	}
+
 	// Final deterministic flush + Turn Fence (W-12) + Dangling Tool Convergence (W-09)
 	s.finalizeTurn(seq, promptErr)
 	s.checkLazyNativeDirs()
@@ -408,6 +416,14 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		return "error", promptErr
 	}
 	return adapterkit.FirstNonEmpty(promptRes.StopReason, "end_turn"), nil
+}
+
+// errEmptyReply: the turn ended as if all was well, and nothing came of it. Left unsaid, the conversation just stops.
+var errEmptyReply = errors.New("模型没有返回内容")
+
+// expectsReply: an agent may carry out one of its commands without a word, and have nothing to say to a notice.
+func expectsReply(ctx context.Context, promptText string) bool {
+	return !isHostStartedTurn(ctx) && !strings.HasPrefix(strings.TrimSpace(promptText), "/")
 }
 
 func (s *managedACPSession) cancelActiveTurn() bool {

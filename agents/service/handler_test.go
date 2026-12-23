@@ -695,6 +695,7 @@ func TestHelperACPServerProcess(t *testing.T) {
 			if mark == "turn-two" {
 				return nil, errors.New("upstream broke")
 			}
+			_ = peer.Notify(acp.MethodSessionUpdate, map[string]any{"sessionId": p.SessionID, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": acp.TextBlock("ok")}})
 			return acp.SessionPromptResult{StopReason: "end_turn"}, nil
 
 		case "stream_10k":
@@ -772,6 +773,7 @@ func TestHelperACPServerProcess(t *testing.T) {
 			return acp.SessionPromptResult{StopReason: "end_turn"}, nil
 		}
 
+		_ = peer.Notify(acp.MethodSessionUpdate, map[string]any{"sessionId": p.SessionID, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": acp.TextBlock("ok")}})
 		return acp.SessionPromptResult{StopReason: "end_turn"}, nil
 	})
 

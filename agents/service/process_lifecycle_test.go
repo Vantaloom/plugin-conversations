@@ -35,7 +35,10 @@ func TestHelperChattyAgent(t *testing.T) {
 	peer.Handle(acp.MethodSessionClose, func(_ context.Context, _ json.RawMessage) (any, error) {
 		return map[string]any{}, nil
 	})
-	peer.Handle(acp.MethodSessionPrompt, func(_ context.Context, _ json.RawMessage) (any, error) {
+	peer.Handle(acp.MethodSessionPrompt, func(_ context.Context, raw json.RawMessage) (any, error) {
+		var p acp.SessionPromptParams
+		_ = json.Unmarshal(raw, &p)
+		_ = peer.Notify(acp.MethodSessionUpdate, map[string]any{"sessionId": p.SessionID, "update": map[string]any{"sessionUpdate": "agent_message_chunk", "content": acp.TextBlock("ok")}})
 		go func() {
 			for {
 				if err := peer.Notify("_test/heartbeat", map[string]any{"pad": "0123456789abcdef0123456789abcdef"}); err != nil {

@@ -94,6 +94,11 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 		}
 		return
 	case "context_compaction":
+		s.mu.Lock()
+		if s.activeTurn != nil {
+			s.activeTurn.sawOutput = true
+		}
+		s.mu.Unlock()
 		s.handleCompactionUpdate(u)
 		return
 	case "quota_update":
@@ -123,6 +128,13 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 	}
 	seq := ts.seq
 	roundTag := sanitizePathToken(adapterkit.FirstNonEmpty(ts.roundID, s.conversationID))
+	switch u.UpdateKind {
+	case "agent_thought_chunk", "agent_message_chunk":
+		ts.sawOutput = ts.sawOutput || u.Content != nil && (u.Content.Type != "text" || strings.TrimSpace(u.Content.Text) != "")
+	case "api_retry":
+	default:
+		ts.sawOutput = true
+	}
 
 	switch u.UpdateKind {
 	case "agent_thought_chunk":

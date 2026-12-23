@@ -19,6 +19,7 @@ import (
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
+	tmv1 "vantaloom.dev/proto/gen/vantaloom/plugins/task_mode/v1"
 	"vantaloom.dev/sdk/go/acp"
 	"vantaloom.dev/sdk/go/acp/adapterkit"
 )
@@ -31,6 +32,7 @@ type brittleStep struct {
 	Fail string `json:"fail,omitempty"` // the error the prompt ends with
 	Hang bool   `json:"hang,omitempty"` // works until it is stopped
 	Till string `json:"till,omitempty"` // works until this file is there
+	Mute bool   `json:"mute,omitempty"` // ends the turn without a word
 }
 
 type brittleSeen struct {
@@ -149,6 +151,9 @@ func TestHelperBrittleAgent(t *testing.T) {
 			case <-time.After(20 * time.Second):
 			}
 			return acp.SessionPromptResult{StopReason: "cancelled"}, nil
+		}
+		if step.Mute {
+			return acp.SessionPromptResult{StopReason: "end_turn"}, nil
 		}
 		update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": acp.TextBlock("ok")})
 		return acp.SessionPromptResult{StopReason: "end_turn"}, nil
@@ -480,5 +485,64 @@ func TestTurnContextIsRepeatedOnlyWhenItIsGone(t *testing.T) {
 	told("rolled back to before it", true)
 	if last := b.last(); last.PID != b.seen()[0].PID {
 		t.Fatal("the agent was started over")
+	}
+}
+
+// A model that answers with nothing leaves a failed round that can be retried, not a conversation that just stops.
+func TestAnEmptyReplyIsAFailure(t *testing.T) {
+	b := newBrittleHost(t, nativeRelay)
+	b.script(brittleStep{Mute: true}, brittleStep{}, brittleStep{Tool: "a.txt", Mute: true}, brittleStep{Mute: true}, brittleStep{Mute: true})
+	b.message("r1", "first")
+	b.turn("r1", "first")
+	if got := eventKinds(b.store, "c"); strings.Join(got, " ") != "user:first error:模型没有返回内容" {
+		t.Fatalf("an empty reply: %v", got)
+	}
+	b.turn("r1", "first")
+	if got := b.kinds(); got != "user assistant" {
+		t.Fatalf("retried: %s", got)
+	}
+	b.message("r2", "second")
+	b.turn("r2", "second")
+	b.message("r3", "/quiet")
+	b.turn("r3", "/quiet")
+	if got := b.kinds(); got != "user assistant user read user" {
+		t.Fatalf("work without words and a command: %s", got)
+	}
+	if _, err := b.h.StartTurn(hostStartedTurn(context.Background()), connect.NewRequest(&acphostv1.StartTurnRequest{
+		ConversationId: "c", RuntimeId: "brittle", ModelId: "m", RoundId: "r4", PromptText: "a notice", WaitUntilComplete: true,
+	})); err != nil {
+		t.Fatalf("an agent may have nothing to say to a notice: %v", err)
+	}
+}
+
+type turnStarts struct {
+	TaskModeContinuation
+	auto chan bool
+}
+
+func (s *turnStarts) NotifyTurnStarted(_ context.Context, req *connect.Request[tmv1.NotifyTurnStartedRequest]) (*connect.Response[tmv1.NotifyTurnStartedResponse], error) {
+	s.auto <- req.Msg.GetAutoContinued()
+	return connect.NewResponse(&tmv1.NotifyTurnStartedResponse{}), nil
+}
+
+func (s *turnStarts) EvaluateTurnEnd(context.Context, *connect.Request[tmv1.EvaluateTurnEndRequest]) (*connect.Response[tmv1.EvaluateTurnEndResponse], error) {
+	return connect.NewResponse(&tmv1.EvaluateTurnEndResponse{}), nil
+}
+
+// Task mode stops after three continuations that got nowhere: it has to be told which turns are continuations, also
+// when StartTurn does not wait for them.
+func TestTaskModeIsToldOfItsContinuations(t *testing.T) {
+	b := newBrittleHost(t, nativeRelay)
+	starts := &turnStarts{auto: make(chan bool, 4)}
+	b.h.taskMode = starts
+	for round, ctx := range map[string]context.Context{"r1": context.Background(), "r2": autoContinuedTurn(hostStartedTurn(context.Background()))} {
+		if _, err := b.h.StartTurn(ctx, connect.NewRequest(&acphostv1.StartTurnRequest{
+			ConversationId: "c", RuntimeId: "brittle", ModelId: "m", RoundId: round, PromptText: "go on",
+		})); err != nil {
+			t.Fatal(err)
+		}
+		if got := <-starts.auto; got != (round == "r2") {
+			t.Fatalf("%s: auto-continued = %v", round, got)
+		}
 	}
 }
