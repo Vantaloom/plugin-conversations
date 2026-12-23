@@ -74,7 +74,10 @@ func (h *Handler) compactExternalACPSessionViaRotation(
 	sess.compactCaptureBuf = nil
 	sess.mu.Unlock()
 	if summaryText == "" {
-		summaryText = "Prior session compacted; no additional summary text emitted."
+		// Nothing to go on with: the agent keeps the session it has.
+		err := errors.New("the agent returned no summary; its context is unchanged")
+		h.upsertCompactionEvent(convID, roundID, "", sess.runtimeID, evID, "上下文压缩失败", err.Error(), "failed", elapsedMs(), "")
+		return nil, connect.NewError(connect.CodeInternal, err)
 	}
 
 	var freshRes acp.SessionNewResult
@@ -163,6 +166,8 @@ func (h *Handler) compactExternalACPSessionViaRotation(
 		SessionID: freshSID,
 		Prompt:    []acp.ContentBlock{acp.TextBlock(handoffPrompt)},
 	}, &primeRes); pErr != nil {
+		// The old session is closed and the new one knows nothing: the next turn starts over from the conversation.
+		h.dropSession(convID)
 		h.upsertCompactionEvent(convID, roundID, "", sess.runtimeID, evID, "上下文压缩失败", pErr.Error(), "failed", elapsedMs(), "")
 		return nil, connect.NewError(connect.CodeInternal, pErr)
 	}

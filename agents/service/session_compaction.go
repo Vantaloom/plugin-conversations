@@ -15,6 +15,7 @@ import (
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
 	"vantaloom.dev/sdk/go/acp"
+	"vantaloom.dev/sdk/go/node"
 )
 
 func (s *managedACPSession) handleCompactionUpdate(u acp.NormalizedUpdate) {
@@ -193,8 +194,10 @@ func (h *Handler) CompactSession(
 	rtID := strings.TrimSpace(req.Msg.GetRuntimeId())
 	modelID := strings.TrimSpace(req.Msg.GetModelId())
 	effort := strings.TrimSpace(req.Msg.GetEffort())
-	roots := cleanRoots(req.Msg.GetWorkspaceRoots())
+	workspaceRoots := req.Msg.GetWorkspaceRoots()
 	trackMode := req.Msg.GetTrackMode()
+	var machines []string
+	var remoteWorkspaces []*commonv1.MachinePath
 	var persistedPreUsed, persistedWin uint64
 
 	if h.convClient != nil {
@@ -217,9 +220,10 @@ func (h *Handler) CompactSession(
 			if effort == "" {
 				effort = strings.TrimSpace(c.GetActiveEffort())
 			}
-			if len(roots) == 0 && len(c.GetWorkspaceRoots()) > 0 {
-				roots = cleanRoots(c.GetWorkspaceRoots())
+			if len(workspaceRoots) == 0 {
+				workspaceRoots = c.GetWorkspaceRoots()
 			}
+			machines, remoteWorkspaces = c.GetAccessibleMachineIds(), c.GetRemoteWorkspaces()
 			if trackMode == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_UNSPECIFIED {
 				trackMode = parseTrackModeString(c.GetTrackMode())
 			}
@@ -239,15 +243,24 @@ func (h *Handler) CompactSession(
 		if rtID == "" {
 			return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("当前会话尚未绑定智能体，无法压缩上下文"))
 		}
+		// The same folders the next turn starts with; other ones would restart the agent right after it compacted.
+		scratchpad, err := h.scratchpadFor(ctx, convID)
+		if err != nil {
+			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+		}
+		roots, remoteMounts, _ := node.PartitionWorkspaces(workspaceRoots, remoteWorkspaces, h.env.EffectiveNodeID())
 		synthReq := &acphostv1.StartTurnRequest{
 			ConversationId:   convID,
 			RuntimeId:        rtID,
-			WorkspaceRoots:   roots,
+			WorkspaceRoots:   withScratchpadRoot(roots, scratchpad),
 			ModelId:          modelID,
 			ModeId:           req.Msg.GetModeId(),
 			Effort:           effort,
 			TrackMode:        trackMode,
 			LaunchConfigJson: launchCfgJSON,
+
+			AccessibleMachineIds: machines,
+			RemoteWorkspaces:     remoteMounts,
 		}
 		ovState, _ := h.overridesStore.Get()
 		ovEffective, hasOv, turnBaseRtID := resolveEffectiveOverrideForTurn(synthReq, ovState)

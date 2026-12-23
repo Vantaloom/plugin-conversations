@@ -74,23 +74,27 @@ func (s *managedACPSession) recordMeasuredContextUsage(used uint64, size uint64,
 	s.host.evaluateContextGuardian(s, used, finalWin, "usage")
 }
 
-// forgetMeasuredContextUsage: the context was just compacted and the agent measured no new size, so the old figure
-// is wrong and there is no right one yet — it is 0 (unknown) until the next request reports a measured value.
+// forgetMeasuredContextUsage: the context was just compacted or rolled back and the agent measured no new size, so the
+// old figure is wrong and there is no right one yet — it is 0 (unknown) until the next request reports a measured value.
 func (s *managedACPSession) forgetMeasuredContextUsage() {
 	s.mu.Lock()
 	s.lastContextUsed = 0
 	s.lastContextSegmentsJSON = ""
 	s.mu.Unlock()
-	if s.host.convClient == nil {
+	s.host.forgetContextUsage(s.conversationID)
+}
+
+func (h *Handler) forgetContextUsage(convID string) {
+	if h.convClient == nil {
 		return
 	}
 	zero := uint64(0)
 	empty := ""
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, _ = s.host.convClient.UpdateConversation(ctx, connect.NewRequest(&conversationsv1.UpdateConversationRequest{
+	_, _ = h.convClient.UpdateConversation(ctx, connect.NewRequest(&conversationsv1.UpdateConversationRequest{
 		Meta:                &commonv1.CommandMeta{TargetNodeId: "local"},
-		ConversationId:      s.conversationID,
+		ConversationId:      convID,
 		ContextUsedTokens:   &zero,
 		ContextSegmentsJson: &empty,
 	}))

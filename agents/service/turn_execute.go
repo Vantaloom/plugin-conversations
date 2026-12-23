@@ -269,7 +269,7 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 	// The user's skill marks go to the agent as "skill:name" (their text comes with the turn context, turn_context.go).
 	wirePrompt = skillMarksForAgent(wirePrompt)
 	// A restarted agent gets the history with this first message — never in front of a command (history_handoff.go).
-	wirePrompt, handoffErr := s.withHandoff(promptCtx, wirePrompt)
+	withHistory, handoffErr := s.withHandoff(promptCtx, wirePrompt)
 	if handoffErr != nil {
 		close(stopFlusher)
 		<-flushDone
@@ -280,6 +280,8 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		}
 		return "error", handoffErr
 	}
+	history := strings.TrimSpace(strings.TrimSuffix(withHistory, wirePrompt))
+	wirePrompt = withHistory
 	attachText, attachImages := s.promptAttachments(req.GetAttachments())
 	wirePrompt += attachText
 	// @文件 / @文件夹 / @会话 references in the user's text (prompt_references.go).
@@ -289,10 +291,12 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 	if ctxErr != nil {
 		close(stopFlusher)
 		<-flushDone
+		s.settlePrompt(ts, history)
 		s.finalizeTurn(seq, ctxErr)
 		return "error", ctxErr
 	}
-	wirePrompt += ctxText
+	retry := turnRetryOf(ctx)
+	wirePrompt += retry.note() + ctxText
 	s.startFileSnapshot(ts)
 	defer s.finishFileSnapshot(ts)
 	s.notifyTaskModeTurnStarted(ctx, ts.roundID, isAutoContinuedTurn(ctx))
@@ -306,7 +310,7 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		if promptMeta == nil {
 			promptMeta = map[string]any{}
 		}
-		promptMeta["roundId"] = ts.roundID
+		promptMeta["roundId"] = s.notePrompt(ts.roundID, history, retry != nil && retry.resumes)
 	}
 	promptBlocks := append([]acp.ContentBlock{acp.TextBlock(wirePrompt)}, attachImages...)
 
@@ -361,6 +365,9 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 
 	close(stopFlusher)
 	<-flushDone
+	if promptErr != nil || promptRes.StopReason == "cancelled" {
+		s.settlePrompt(ts, history)
+	}
 
 	s.mu.Lock()
 	sawLiveUsage := ts.sawUsageUpdate
@@ -463,6 +470,15 @@ func (s *managedACPSession) trySteerInFlight(ctx context.Context, ts *turnState,
 		Prompt:    []acp.ContentBlock{acp.TextBlock(req.GetPromptText())},
 	}, &steerRes)
 	if err == nil && steerRes.Steered {
+		s.mu.Lock()
+		if ts.roundID != prevRoundID {
+			// The agent files it under the prompt it interrupted: it does not know this round by its id.
+			s.prompts = append(s.prompts, sentPrompt{roundID: ts.roundID, wireID: ts.roundID})
+		}
+		if ts.reqSnap != nil {
+			ts.reqSnap.ModeId = ts.modeID // what this turn starts from here on (sub-agents, the inbox) runs in the new mode
+		}
+		s.mu.Unlock()
 		return true
 	}
 

@@ -14,6 +14,7 @@ import (
 	ac "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	sf "vantaloom.dev/proto/gen/vantaloom/plugins/session_files/v1"
 	tm "vantaloom.dev/proto/gen/vantaloom/plugins/task_mode/v1"
+	"vantaloom.dev/sdk/go/acp"
 	"vantaloom.dev/sdk/go/config"
 	fh "vantaloom.dev/sdk/go/filehistory"
 	"vantaloom.dev/sdk/go/node"
@@ -155,7 +156,16 @@ func (h *Handler) applyTransaction(parent context.Context, q *ac.RollbackContext
 	if e = h.dropPending(j); e != nil {
 		return nil, e
 	}
-	closed := h.dropSessionForRestart(id, restartForRollback)
+	closed := false
+	if !h.rollBackLiveSession(ctx, id, acp.SessionRollbackParams{
+		RoundID:         q.RoundId,
+		Inclusive:       true,
+		RemainingRounds: len(p.kept),
+		DroppedTurns:    len(p.dropped),
+		KeptRoundIDs:    p.kept,
+	}) {
+		closed = h.restartAfterRollback(id)
+	}
 	r := &sf.FileRollbackReport{OperationId: j.ID, Phase: "committed", Affected: affected, Warnings: p.report.Warnings}
 	if j.Smart {
 		h.reloadTask(ctx, id, r)
@@ -265,7 +275,7 @@ func (h *Handler) restoreTransaction(ctx context.Context, q *ac.RollbackContextR
 	}
 	h.rollbackPlans.Delete(id)
 	out.CanUndo = false
-	out.SessionClosed = h.dropSessionForRestart(id, restartForRollback)
+	out.SessionClosed = h.restartAfterRollback(id)
 	out.Report.Phase = "undone"
 	if j.Smart {
 		h.reloadTask(c, id, out.Report)

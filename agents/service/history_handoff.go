@@ -29,6 +29,9 @@ func (s *managedACPSession) withHandoff(ctx context.Context, prompt string) (str
 		return handoff + "\n\n" + prompt, nil
 	}
 	if err := s.handOverHistorySilently(ctx, handoff); err != nil {
+		s.mu.Lock()
+		s.pendingHandoffPreamble = handoff // still due
+		s.mu.Unlock()
 		return "", err
 	}
 	return prompt, nil

@@ -86,6 +86,19 @@ func (h *Handler) StartTurn(
 		}
 	}
 
+	var retry *turnRetry
+	if !wokenTurn && !isInternalProbeConvID(convID) {
+		var err error
+		if retry, err = h.failedAttempt(ctx, convID, strings.TrimSpace(turnReq.GetRoundId())); err != nil {
+			return nil, connect.NewError(connect.CodeUnavailable, err)
+		}
+		if retry != nil {
+			turnReq = turnReq.CloneVT()
+			turnReq.PromptText = retry.promptText(turnReq.GetPromptText())
+			ctx = withTurnRetry(ctx, retry)
+		}
+	}
+
 	// The settings this turn starts with are the request's (a host-started turn had the composer's picks laid over
 	// it already): the stored picks are spent (next_turn_settings.go).
 	if err := h.nextTurn.clear(convID); err != nil {
@@ -150,6 +163,15 @@ func (h *Handler) StartTurn(
 		}
 	}
 
+	// From here on the retry is under way; what goes wrong now is a failure of its own. (Running first: the workbench
+	// loads the round anew when an event goes.)
+	if retry != nil {
+		h.setConversationRunning(convID, true, false)
+		for _, id := range retry.errors {
+			h.removeConvEvent(convID, id)
+		}
+	}
+
 	// Installed MCP servers: what this conversation sees from this user turn until the next (mcp_aggregator.go).
 	// Listing may first start servers, so the conversation shows as running meanwhile.
 	if h.agentMCP != nil && !skipsMountedTools(convID) {
@@ -177,7 +199,7 @@ func (h *Handler) StartTurn(
 	if sess != nil && !sess.restartOnModelChange {
 		wantSettings.startModel = "" // the agent switches models within the session
 	}
-	if sess != nil && (sess.isClosed() ||
+	if sess != nil && (sess.isClosed() || retry.needsFreshAgent() ||
 		(turnReq.GetRuntimeId() != "" && sess.runtimeID != turnReq.GetRuntimeId()) ||
 		(reqTrack != acphostv1.AgentTrackMode_AGENT_TRACK_MODE_UNSPECIFIED && sess.trackMode != acphostv1.AgentTrackMode_AGENT_TRACK_MODE_UNSPECIFIED && sess.trackMode != reqTrack) ||
 		sess.launchAlias != currentAlias ||
@@ -295,7 +317,7 @@ func (h *Handler) StartTurn(
 	releaseOnReturn = false // runTurn releases it once the turn is registered
 	go func() {
 		defer h.turnWG.Done()
-		_, _ = sess.runTurn(context.Background(), turnReq, registered)
+		_, _ = sess.runTurn(withTurnRetry(context.Background(), retry), turnReq, registered)
 	}()
 
 	return connect.NewResponse(&acphostv1.StartTurnResponse{

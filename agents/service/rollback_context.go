@@ -1,9 +1,9 @@
 package service
 
 import (
-	"cmp"
 	"context"
 	"errors"
+	"log"
 	"slices"
 	"strings"
 	"sync"
@@ -65,7 +65,10 @@ func (h *Handler) RollbackContext(
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errRollbackWhileRunning)
 	}
 
-	preRoundIDs := h.listConversationRoundIDs(ctx, convID)
+	preRoundIDs, err := h.listConversationRoundIDs(ctx, convID)
+	if err != nil {
+		return nil, err
+	}
 
 	truncRes, err := h.convClient.TruncateAfterRound(ctx, connect.NewRequest(&conversationsv1.TruncateAfterRoundRequest{
 		Meta:           &commonv1.CommandMeta{TargetNodeId: "local"},
@@ -78,7 +81,7 @@ func (h *Handler) RollbackContext(
 	}
 
 	keptRoundIDs, remainingRounds, droppedTurns := computeRollbackCounts(preRoundIDs, roundID, inclusive, truncRes)
-	if h.tryNativeSessionRollback(ctx, convID, acp.SessionRollbackParams{
+	if h.rollBackLiveSession(ctx, convID, acp.SessionRollbackParams{
 		RoundID:         roundID,
 		Inclusive:       inclusive,
 		RemainingRounds: remainingRounds,
@@ -88,10 +91,20 @@ func (h *Handler) RollbackContext(
 		return connect.NewResponse(&acphostv1.RollbackContextResponse{SessionClosed: false}), nil
 	}
 
-	return connect.NewResponse(&acphostv1.RollbackContextResponse{SessionClosed: h.dropSessionForRestart(convID, restartForRollback)}), nil
+	return connect.NewResponse(&acphostv1.RollbackContextResponse{SessionClosed: h.restartAfterRollback(convID)}), nil
 }
 
-func (h *Handler) tryNativeSessionRollback(ctx context.Context, convID string, params acp.SessionRollbackParams) bool {
+// restartAfterRollback ends the agent process whose context holds what was rolled back; the next turn starts one from
+// the conversation as it is now.
+func (h *Handler) restartAfterRollback(convID string) bool {
+	closed := h.dropSessionForRestart(convID, restartForRollback)
+	h.forgetContextUsage(convID)
+	return closed
+}
+
+// rollBackLiveSession has the live agent take the rounds back itself, so its process and its context stay. false: it
+// has none, or cannot go back there, and starts over from the conversation.
+func (h *Handler) rollBackLiveSession(ctx context.Context, convID string, params acp.SessionRollbackParams) bool {
 	h.sessMu.Lock()
 	sess := h.sessions[convID]
 	h.sessMu.Unlock()
@@ -104,53 +117,33 @@ func (h *Handler) tryNativeSessionRollback(ctx context.Context, convID string, p
 	if strings.TrimSpace(sid) == "" {
 		return false
 	}
+	kept := params.KeptRoundIDs
+	params = sess.wireRollback(params)
 	params.SessionID = sid
 	rbCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	var res acp.SessionRollbackResult
-	if err := sess.peer.Call(rbCtx, acp.MethodSessionRollback, params, &res); err != nil || !res.Handled {
+	if err := sess.peer.Call(rbCtx, acp.MethodSessionRollback, params, &res); err != nil {
+		log.Printf("[acp-host] %s: the agent could not roll back by itself, restarting it: %v", convID, err)
 		return false
 	}
-	sess.mu.Lock()
-	sess.pendingHandoffPreamble = ""
-	sess.mu.Unlock()
+	if !res.Handled {
+		return false
+	}
+	sess.forgetPrompts(kept)
 	return true
 }
 
-func (h *Handler) listConversationRoundIDs(ctx context.Context, convID string) []string {
-	if h.convClient == nil {
-		return nil
-	}
-	var all []*conversationsv1.RoundSummary
-	cursor := ""
-	for {
-		res, err := h.convClient.ListRounds(ctx, connect.NewRequest(&conversationsv1.ListRoundsRequest{
-			Target:         &commonv1.NodeTarget{NodeId: "local"},
-			ConversationId: convID,
-			Page:           &commonv1.PageRequest{Limit: 200, Cursor: cursor},
-		}))
-		if err != nil {
-			return nil
-		}
-		all = append(all, res.Msg.GetRounds()...)
-		if res.Msg.GetPageMeta() == nil || !res.Msg.GetPageMeta().GetHasMore() || res.Msg.GetPageMeta().GetNextCursor() == "" {
-			break
-		}
-		cursor = res.Msg.GetPageMeta().GetNextCursor()
-	}
-	if len(all) == 0 {
-		return nil
-	}
-	slices.SortFunc(all, func(a, b *conversationsv1.RoundSummary) int {
-		return cmp.Compare(a.GetRoundIndex(), b.GetRoundIndex())
-	})
-	ids := make([]string, 0, len(all))
-	for _, r := range all {
-		if id := strings.TrimSpace(r.GetRoundId()); id != "" {
+func (h *Handler) listConversationRoundIDs(ctx context.Context, convID string) ([]string, error) {
+	var ids []string
+	err := h.eachRoundBackward(ctx, convID, func(rs *conversationsv1.RoundSummary) (bool, error) {
+		if id := strings.TrimSpace(rs.GetRoundId()); id != "" {
 			ids = append(ids, id)
 		}
-	}
-	return ids
+		return true, nil
+	})
+	slices.Reverse(ids)
+	return ids, err
 }
 
 func computeRollbackCounts(

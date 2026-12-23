@@ -18,14 +18,8 @@ import (
 	"vantaloom.dev/sdk/go/node"
 )
 
-const (
-	// maxDeepLinkHandoffBytes is the hard UTF-8 byte ceiling (< 2 KiB) for the Turn-1 fork handoff envelope.
-	maxDeepLinkHandoffBytes = 2000
-	// autoDeepLinkRoundThreshold / autoDeepLinkVolumeThreshold switch extremely large conversations
-	// to deep-link handoff so Turn 1 never overflows the context window, while preserving normal lossless rollback.
-	autoDeepLinkRoundThreshold  = 200
-	autoDeepLinkVolumeThreshold = 4 * 1024 * 1024
-)
+// maxDeepLinkHandoffBytes is the hard UTF-8 byte ceiling (< 2 KiB) for the Turn-1 fork handoff envelope.
+const maxDeepLinkHandoffBytes = 2000
 
 type parsedForkHandoffSpec struct {
 	SourceConversationID string `json:"sourceConversationId"`
@@ -51,9 +45,10 @@ func parseForkHandoffSpec(raw string) (parsedForkHandoffSpec, bool) {
 	return spec, true
 }
 
-// resolveLaunchHistory decides whether a cold-starting session receives raw `PriorRounds` (small same-agent relay)
-// or a deterministic `< 2 KB` deep-link handoff envelope (`deeplinkHandoff`) pointing to `vantaloom_session_events`
-// (plus any post-fork rounds the target agent itself already ran).
+// resolveLaunchHistory is what a cold-starting session knows of the conversation: the rounds since its latest
+// compaction as they were (`PriorRounds`); for a conversation too long for that, its recent part
+// (long_conversation_handoff.go); for a fork handed to another agent, a deterministic `< 2 KB` deep-link envelope
+// (`deeplinkHandoff`) pointing to `vantaloom_session_events`, plus the rounds this agent itself already ran.
 func (h *Handler) resolveLaunchHistory(
 	ctx context.Context,
 	convID string,
@@ -82,13 +77,12 @@ func (h *Handler) resolveLaunchHistory(
 		return nil, "", nil
 	}
 
+	link := historyLink{convID: convID, selfNodeID: h.env.EffectiveNodeID(), depth: "standard"}
 	spec, isFork := parseForkHandoffSpec(conv.GetForkSpecJson())
 	useDeepLink := false
-	depth := "standard"
-
 	if isFork && spec.RetainContext {
 		if d := strings.ToLower(strings.TrimSpace(spec.HandoffDepth)); d == "link_only" || d == "standard" || d == "deep" {
-			depth = d
+			link.depth = d
 		}
 		srcBase := ""
 		if strings.TrimSpace(spec.SourceRuntime) != "" {
@@ -101,132 +95,112 @@ func (h *Handler) resolveLaunchHistory(
 			srcTrack != requestedTrack
 		explicitDepth := strings.TrimSpace(spec.HandoffDepth) != ""
 		crossMachine := strings.TrimSpace(spec.SourceNodeID) != "" && !node.IsLocal(spec.SourceNodeID, h.env.EffectiveNodeID())
-		overBudget := conv.GetRoundCount() > autoDeepLinkRoundThreshold || conv.GetTotalVolume() > autoDeepLinkVolumeThreshold
-		useDeepLink = crossAgent || crossTrack || crossMachine || explicitDepth || overBudget
-	} else if conv.GetRoundCount() > autoDeepLinkRoundThreshold || conv.GetTotalVolume() > autoDeepLinkVolumeThreshold {
-		useDeepLink = true
+		useDeepLink = crossAgent || crossTrack || crossMachine || explicitDepth
 	}
 
+	scope := replayScope{excludeRound: excludeRoundID, maxRounds: maxReplayRounds, maxBytes: maxReplayBytes}
 	if !useDeepLink {
-		priorRounds, _, _, err = h.loadCanonicalRounds(ctx, convID, excludeRoundID)
+		rep, err := h.replayConversation(ctx, convID, scope)
 		if err != nil {
 			return nil, "", err
 		}
-		if len(priorRounds) > 0 {
-			note, cErr := h.contextCarryoverRound(ctx, convID, baseRtID, requestedTrack)
-			if cErr != nil {
-				return nil, "", cErr
-			}
-			if note != nil {
-				priorRounds = append(priorRounds, note)
-			}
+		note, err := h.contextCarryoverRound(ctx, convID, baseRtID, requestedTrack)
+		if err != nil {
+			return nil, "", err
 		}
-		return priorRounds, "", nil
+		if rep.leftOut {
+			link.carryover = carryoverLineOf(note)
+			return h.longConversationHistory(ctx, link, rep)
+		}
+		if len(rep.rounds) > 0 && note != nil {
+			rep.rounds = append(rep.rounds, note)
+		}
+		return rep.rounds, "", nil
 	}
 
-	// Fetch a lightweight tail page of RoundSummary entries (O(1), reads rounds.idx without hydrating blobs).
-	tailRes, lErr := h.convClient.ListRounds(ctx, connect.NewRequest(&conversationsv1.ListRoundsRequest{
+	totalPriorRounds, err := h.countPriorRounds(ctx, convID, excludeRoundID)
+	if err != nil || totalPriorRounds == 0 {
+		return nil, "", err
+	}
+	link.rounds = totalPriorRounds
+	if spec.ForkedRoundCount > 0 && spec.ForkedRoundCount < totalPriorRounds {
+		link.rounds = spec.ForkedRoundCount
+	}
+	note, err := h.contextCarryoverRound(ctx, convID, baseRtID, requestedTrack)
+	if err != nil {
+		return nil, "", err
+	}
+	link.carryover = carryoverLineOf(note)
+
+	// The rounds after the fork are this agent's own: it gets them back like any other conversation's. A compaction
+	// among them already folded the fork's history into its summary, so the envelope has nothing to add.
+	if link.rounds < totalPriorRounds {
+		scope.fromIndex = link.rounds
+		rep, err := h.replayConversation(ctx, convID, scope)
+		if err != nil {
+			return nil, "", err
+		}
+		if rep.compacted {
+			return rep.rounds, "", nil
+		}
+		if rep.leftOut {
+			return h.longConversationHistory(ctx, link, rep)
+		}
+		priorRounds = rep.rounds
+	}
+
+	link.fork = true
+	link.sourceAgent = cmp.Or(strings.TrimSpace(spec.SourceRuntimeName), strings.TrimSpace(spec.SourceRuntime))
+	if link.toc, err = h.roundsBefore(ctx, convID, link.rounds, excludeRoundID); err != nil {
+		return nil, "", err
+	}
+	if strings.TrimSpace(spec.SourceNodeID) != "" && !node.IsLocal(spec.SourceNodeID, link.selfNodeID) {
+		link.sourceNodeID = node.NormalizeID(spec.SourceNodeID)
+		if strings.TrimSpace(spec.SourceConversationID) != "" {
+			link.convID = strings.TrimSpace(spec.SourceConversationID)
+		}
+	}
+	return priorRounds, link.render(), nil
+}
+
+// countPriorRounds is how many rounds the conversation has before the one about to be prompted.
+func (h *Handler) countPriorRounds(ctx context.Context, convID, excludeRoundID string) (uint32, error) {
+	count := uint32(0)
+	err := h.eachRoundBackward(ctx, convID, func(rs *conversationsv1.RoundSummary) (bool, error) {
+		if rs.GetRoundId() == "" || (excludeRoundID != "" && rs.GetRoundId() == excludeRoundID) {
+			return true, nil
+		}
+		count = rs.GetRoundIndex() + 1
+		return false, nil
+	})
+	return count, err
+}
+
+// roundsBefore is the last few rounds in front of index, oldest first, for a table of contents.
+func (h *Handler) roundsBefore(ctx context.Context, convID string, index uint32, excludeRoundID string) ([]*conversationsv1.RoundSummary, error) {
+	const tocRounds = 4
+	res, err := h.convClient.ListRounds(ctx, connect.NewRequest(&conversationsv1.ListRoundsRequest{
 		Target:         &commonv1.NodeTarget{NodeId: "local"},
 		ConversationId: convID,
-		Page:           &commonv1.PageRequest{Limit: 10},
+		Page:           &commonv1.PageRequest{Limit: tocRounds + 1, Cursor: strconv.FormatUint(uint64(index), 10)},
 	}))
-	if lErr != nil {
-		code := connect.CodeOf(lErr)
-		if code == connect.CodeNotFound || code == connect.CodeUnimplemented {
-			return nil, "", nil
-		}
-		return nil, "", lErr
+	if err != nil {
+		return nil, err
 	}
-	tail := slices.DeleteFunc(slices.Clone(tailRes.Msg.GetRounds()), func(rs *conversationsv1.RoundSummary) bool {
-		return rs == nil || rs.GetRoundId() == "" || (excludeRoundID != "" && rs.GetRoundId() == excludeRoundID)
+	toc := slices.DeleteFunc(slices.Clone(res.Msg.GetRounds()), func(rs *conversationsv1.RoundSummary) bool {
+		return rs == nil || rs.GetRoundId() == "" || rs.GetRoundIndex() >= index || (excludeRoundID != "" && rs.GetRoundId() == excludeRoundID)
 	})
-	if len(tail) == 0 && !tailRes.Msg.GetPageMeta().GetHasEarlier() {
-		return nil, "", nil
-	}
-	slices.SortFunc(tail, func(a, b *conversationsv1.RoundSummary) int {
+	slices.SortFunc(toc, func(a, b *conversationsv1.RoundSummary) int {
 		return cmp.Compare(a.GetRoundIndex(), b.GetRoundIndex())
 	})
+	return toc[max(0, len(toc)-tocRounds):], nil
+}
 
-	totalPriorRounds := uint32(0)
-	if len(tail) > 0 {
-		totalPriorRounds = tail[len(tail)-1].GetRoundIndex() + 1
-	} else if conv.GetRoundCount() > 0 {
-		totalPriorRounds = conv.GetRoundCount() - 1
+func carryoverLineOf(note *acphostv1.CanonicalRound) string {
+	if len(note.GetItems()) == 0 {
+		return ""
 	}
-	if totalPriorRounds == 0 {
-		return nil, "", nil
-	}
-
-	handoffRounds := totalPriorRounds
-	if isFork && spec.ForkedRoundCount > 0 && spec.ForkedRoundCount < totalPriorRounds {
-		handoffRounds = spec.ForkedRoundCount
-	}
-
-	// Fetch the up to 4 summaries ending right at handoffRounds for the compact TOC.
-	tocSummaries := tail
-	if handoffRounds < totalPriorRounds {
-		tocRes, tErr := h.convClient.ListRounds(ctx, connect.NewRequest(&conversationsv1.ListRoundsRequest{
-			Target:         &commonv1.NodeTarget{NodeId: "local"},
-			ConversationId: convID,
-			Page:           &commonv1.PageRequest{Limit: 4, Cursor: strconv.FormatUint(uint64(handoffRounds), 10)},
-		}))
-		if tErr == nil {
-			tocSummaries = slices.DeleteFunc(slices.Clone(tocRes.Msg.GetRounds()), func(rs *conversationsv1.RoundSummary) bool {
-				return rs == nil || rs.GetRoundIndex() >= handoffRounds
-			})
-			slices.SortFunc(tocSummaries, func(a, b *conversationsv1.RoundSummary) int {
-				return cmp.Compare(a.GetRoundIndex(), b.GetRoundIndex())
-			})
-			if len(tocSummaries) > 4 {
-				tocSummaries = tocSummaries[len(tocSummaries)-4:]
-			}
-		} else {
-			tocSummaries = nil
-		}
-	} else if len(tocSummaries) > 4 {
-		tocSummaries = tocSummaries[len(tocSummaries)-4:]
-	}
-
-	// If the target agent already ran post-fork rounds (#handoffRounds+1 .. #totalPriorRounds) and later restarted,
-	// load only those post-fork rounds into PriorRounds.
-	if totalPriorRounds > handoffRounds {
-		allRounds, _, _, loadErr := h.loadCanonicalRounds(ctx, convID, excludeRoundID)
-		if loadErr != nil {
-			return nil, "", loadErr
-		}
-		// If a post-fork compaction already folded history into a summary, len(allRounds) was reset to the summary:
-		// in that case the compaction summary already covers the session, so no extra pre-fork envelope is needed.
-		if uint32(len(allRounds)) < totalPriorRounds {
-			return allRounds, "", nil
-		}
-		if int(handoffRounds) < len(allRounds) {
-			priorRounds = allRounds[handoffRounds:]
-		}
-	}
-
-	var carryoverLine string
-	if isFork {
-		if note, cErr := h.contextCarryoverRound(ctx, convID, baseRtID, requestedTrack); cErr != nil {
-			return nil, "", cErr
-		} else if note != nil && len(note.GetItems()) > 0 {
-			carryoverLine = compactCarryoverPaths(note.GetItems()[0].GetText())
-		}
-	}
-
-	sourceLabel := ""
-	targetConvID := convID
-	sourceNodeID := ""
-	if isFork {
-		sourceLabel = cmp.Or(strings.TrimSpace(spec.SourceRuntimeName), strings.TrimSpace(spec.SourceRuntime))
-		if strings.TrimSpace(spec.SourceNodeID) != "" && !node.IsLocal(spec.SourceNodeID, h.env.EffectiveNodeID()) {
-			sourceNodeID = node.NormalizeID(spec.SourceNodeID)
-			if strings.TrimSpace(spec.SourceConversationID) != "" {
-				targetConvID = strings.TrimSpace(spec.SourceConversationID)
-			}
-		}
-	}
-	envelope := renderDeepLinkHandoffEnvelopeOnNode(sourceNodeID, targetConvID, h.env.EffectiveNodeID(), handoffRounds, isFork, sourceLabel, depth, tocSummaries, carryoverLine)
-	return priorRounds, envelope, nil
+	return compactCarryoverPaths(note.GetItems()[0].GetText())
 }
 
 func compactCarryoverPaths(carryoverBlock string) string {
@@ -246,53 +220,54 @@ func compactCarryoverPaths(carryoverBlock string) string {
 	return "Source agent instruction/memory files (read if needed): " + clipUTF8Bytes(strings.Join(paths, "; "), 240)
 }
 
-func renderDeepLinkHandoffEnvelope(
-	convID string,
-	handoffRounds uint32,
-	isFork bool,
-	sourceAgent string,
-	depth string,
-	toc []*conversationsv1.RoundSummary,
-	carryoverLine string,
-) string {
-	return renderDeepLinkHandoffEnvelopeOnNode("", convID, node.LocalID, handoffRounds, isFork, sourceAgent, depth, toc, carryoverLine)
+// historyLink is the deep-link envelope: which rounds the agent does not have in its context, and how to read them.
+type historyLink struct {
+	convID       string
+	selfNodeID   string
+	sourceNodeID string // the machine convID is on, when that is another one
+	rounds       uint32 // rounds #1–#rounds
+	fork         bool   // they are another agent's, from before the fork
+	sourceAgent  string
+	depth        string
+	toc          []*conversationsv1.RoundSummary
+	summarized   bool // the context starts from a compaction summary (long_conversation_handoff.go)
+	carryover    string
 }
 
-func renderDeepLinkHandoffEnvelopeOnNode(
-	sourceNodeID string,
-	convID string,
-	selfNodeID string,
-	handoffRounds uint32,
-	isFork bool,
-	sourceAgent string,
-	depth string,
-	toc []*conversationsv1.RoundSummary,
-	carryoverLine string,
-) string {
+func (l historyLink) render() string {
 	const closeTag = "\n</vantaloom_fork_handoff>"
 	var b strings.Builder
 	b.WriteString("<vantaloom_fork_handoff>\n")
-	deepLink := formatSessionDeepLink(sourceNodeID, convID, "", selfNodeID)
+	deepLink := formatSessionDeepLink(l.sourceNodeID, l.convID, "", l.selfNodeID)
 	machinePrefix := ""
-	if strings.TrimSpace(sourceNodeID) != "" && !node.IsLocal(sourceNodeID, selfNodeID) {
-		machinePrefix = fmt.Sprintf(`"machine":%q,`, node.NormalizeID(sourceNodeID))
+	if strings.TrimSpace(l.sourceNodeID) != "" && !node.IsLocal(l.sourceNodeID, l.selfNodeID) {
+		machinePrefix = fmt.Sprintf(`"machine":%q,`, node.NormalizeID(l.sourceNodeID))
 	}
-	if isFork {
-		fromWho := cmp.Or(strings.TrimSpace(sourceAgent), "the previous agent")
-		fmt.Fprintf(&b, "Pre-fork history: %s (session_id=%q, authentic pre-fork rounds #1–#%d from %s).\n", deepLink, convID, handoffRounds, fromWho)
+	if l.fork {
+		fromWho := cmp.Or(l.sourceAgent, "the previous agent")
+		fmt.Fprintf(&b, "Pre-fork history: %s (session_id=%q, authentic pre-fork rounds #1–#%d from %s).\n", deepLink, l.convID, l.rounds, fromWho)
+		b.WriteString("The canvas keeps those rounds visible to your user; your context starts clean without raw transcript stuffing.\n")
 	} else {
-		fmt.Fprintf(&b, "Earlier session history: %s (session_id=%q, rounds #1–#%d).\n", deepLink, convID, handoffRounds)
+		fmt.Fprintf(&b, "Earlier session history: %s (session_id=%q, rounds #1–#%d).\n", deepLink, l.convID, l.rounds)
+		held := "the most recent rounds"
+		if l.summarized {
+			held = "the summary of your last context compaction and the most recent rounds"
+		}
+		b.WriteString("This session was restarted and is too long to be given back whole. Your context holds " + held + "; carry on from there. Your user still sees everything.\n")
 	}
-	b.WriteString("The canvas keeps those rounds visible to your user; your context starts clean without raw transcript stuffing.\n")
 
 	sampleRoundID := "<round_id>"
-	if len(toc) > 0 && toc[len(toc)-1].GetRoundId() != "" {
-		sampleRoundID = toc[len(toc)-1].GetRoundId()
+	if len(l.toc) > 0 && l.toc[len(l.toc)-1].GetRoundId() != "" {
+		sampleRoundID = l.toc[len(l.toc)-1].GetRoundId()
 	}
 
-	if depth != "link_only" && len(toc) > 0 {
-		b.WriteString("Recent rounds TOC:\n")
-		for _, r := range toc {
+	if l.depth != "link_only" && len(l.toc) > 0 {
+		if l.fork {
+			b.WriteString("Recent rounds TOC:\n")
+		} else {
+			b.WriteString("The last rounds you do not have:\n")
+		}
+		for _, r := range l.toc {
 			uTxt := clipOneLineRunes(firstSummaryText(r.GetLeadEvent()), 28)
 			aTxt := clipOneLineRunes(firstSummaryText(r.GetFinalReply()), 32)
 			errTag := ""
@@ -304,10 +279,12 @@ func renderDeepLinkHandoffEnvelopeOnNode(
 		}
 	}
 
-	switch depth {
-	case "link_only":
+	switch {
+	case !l.fork:
+		b.WriteString("Read them only when something you need is not in your context.\n")
+	case l.depth == "link_only":
 		b.WriteString("Reading depth (link_only): Do NOT pre-read earlier rounds unless the user's message refers to prior context you must verify.\n")
-	case "deep":
+	case l.depth == "deep":
 		b.WriteString("Reading depth (deep): Before acting, call `vantaloom_session_events` to review the round overview TOC, search all user instructions (`kinds:[\"user\"]`) and errors (`kinds:[\"error\"]`), and inspect key rounds in full.\n")
 	default:
 		b.WriteString("Reading depth (standard): Before acting, call `vantaloom_session_events` to inspect the latest 1–2 relevant rounds (or search specific decisions/errors) to confirm context, drilling into older rounds or tool outputs by `event_id` only as needed.\n")
@@ -317,12 +294,12 @@ func renderDeepLinkHandoffEnvelopeOnNode(
 		"1. TOC: `{%s\"session_id\":%q,\"action\":\"overview\",\"tail_rounds\":20}`\n"+
 		"2. Round: `{%s\"session_id\":%q,\"action\":\"round\",\"round_id\":%q}` (or `\"from_round\":1,\"to_round\":3`)\n"+
 		"3. Tool output / search: `{%s\"session_id\":%q,\"action\":\"event\",\"event_id\":\"<id>\"}` | `{%s\"session_id\":%q,\"action\":\"search\",\"kinds\":[\"user\"]}`",
-		machinePrefix, convID, machinePrefix, convID, sampleRoundID, machinePrefix, convID, machinePrefix, convID)
+		machinePrefix, l.convID, machinePrefix, l.convID, sampleRoundID, machinePrefix, l.convID, machinePrefix, l.convID)
 
-	if carryoverLine != "" {
+	if l.carryover != "" {
 		rem := maxDeepLinkHandoffBytes - len(closeTag) - b.Len() - 1
 		if rem > 64 {
-			b.WriteString("\n" + clipUTF8Bytes(carryoverLine, rem))
+			b.WriteString("\n" + clipUTF8Bytes(l.carryover, rem))
 		}
 	}
 

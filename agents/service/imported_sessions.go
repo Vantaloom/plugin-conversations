@@ -184,29 +184,11 @@ func (h *Handler) conversationHasPostImportActivity(ctx context.Context, conv *c
 		return true, nil
 	}
 	impPrefix := "imp-" + sanitizePathToken(convID) + "-"
-	cursor := ""
-	for {
-		res, err := h.convClient.ListRounds(ctx, connect.NewRequest(&conversationsv1.ListRoundsRequest{
-			Target:         &commonv1.NodeTarget{NodeId: "local"},
-			ConversationId: convID,
-			Page:           &commonv1.PageRequest{Limit: 200, Cursor: cursor},
-		}))
-		if err != nil {
-			if connect.CodeOf(err) == connect.CodeNotFound || connect.CodeOf(err) == connect.CodeUnimplemented {
-				return false, nil
-			}
-			return false, err
-		}
-		for _, rs := range res.Msg.GetRounds() {
-			rid := strings.TrimSpace(rs.GetRoundId())
-			if rid != "" && !strings.HasPrefix(rid, impPrefix) {
-				return true, nil
-			}
-		}
-		if res.Msg.GetPageMeta() == nil || !res.Msg.GetPageMeta().GetHasMore() || res.Msg.GetPageMeta().GetNextCursor() == "" {
-			break
-		}
-		cursor = res.Msg.GetPageMeta().GetNextCursor()
-	}
-	return false, nil
+	added := false
+	err := h.eachRoundBackward(ctx, convID, func(rs *conversationsv1.RoundSummary) (bool, error) {
+		rid := strings.TrimSpace(rs.GetRoundId())
+		added = rid != "" && !strings.HasPrefix(rid, impPrefix)
+		return !added, nil
+	})
+	return added, err
 }

@@ -68,6 +68,10 @@ func (f *fakeConvClientForRollback) ReadConversationBlob(_ context.Context, req 
 	}), nil
 }
 
+func (f *fakeConvClientForRollback) UpdateConversation(context.Context, *connect.Request[conversationsv1.UpdateConversationRequest]) (*connect.Response[conversationsv1.UpdateConversationResponse], error) {
+	return connect.NewResponse(&conversationsv1.UpdateConversationResponse{}), nil
+}
+
 func (f *fakeConvClientForRollback) TruncateAfterRound(_ context.Context, req *connect.Request[conversationsv1.TruncateAfterRoundRequest]) (*connect.Response[conversationsv1.TruncateAfterRoundResponse], error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

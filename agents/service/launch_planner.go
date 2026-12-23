@@ -132,7 +132,11 @@ func (h *Handler) prepareLaunchPlan(
 	if includeHistory && strings.TrimSpace(req.GetConversationId()) != "" {
 		var deeplink string
 		var loadErr error
-		priorRounds, deeplink, loadErr = h.resolveLaunchHistory(ctx, req.GetConversationId(), req.GetRoundId(), baseRtID, requestedTrack)
+		excludeRound := req.GetRoundId()
+		if retry := turnRetryOf(ctx); retry != nil && retry.resumes {
+			excludeRound = "" // the agent goes on in this round: what it did in it is part of what it knows
+		}
+		priorRounds, deeplink, loadErr = h.resolveLaunchHistory(ctx, req.GetConversationId(), excludeRound, baseRtID, requestedTrack)
 		if loadErr != nil {
 			return nil, nil, activeAlias, baseRtID, fmt.Errorf("load canonical conversation history for %q: %w", req.GetConversationId(), loadErr)
 		}

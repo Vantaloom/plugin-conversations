@@ -206,9 +206,19 @@ func inferToolNameFromKindAndTitle(acpKind, title string) string {
 	}
 }
 
+// buildSafeHandoffFromCanonicalRounds words the history for an agent that is told it in a message. The digest keeps the
+// newest turns and clips every text in them; a compaction summary is all that is left of what it stands for, so it goes
+// in front, whole.
 func buildSafeHandoffFromCanonicalRounds(rounds []*acphostv1.CanonicalRound) string {
 	if len(rounds) == 0 {
 		return ""
+	}
+	summary := ""
+	if items := rounds[0].GetItems(); len(items) > 0 && isCompactedSummary(items[0]) {
+		summary = items[0].GetText()
+		first := rounds[0].CloneVT()
+		first.Items = first.Items[1:]
+		rounds = append([]*acphostv1.CanonicalRound{first}, rounds[1:]...)
 	}
 	hRounds := make([]harness.HandoffRound, 0, len(rounds))
 	for _, r := range rounds {
@@ -235,5 +245,5 @@ func buildSafeHandoffFromCanonicalRounds(rounds []*acphostv1.CanonicalRound) str
 		}
 		hRounds = append(hRounds, hr)
 	}
-	return harness.RenderSafeHandoffPreamble(hRounds, 24*1024)
+	return strings.TrimSpace(summary + "\n\n" + harness.RenderSafeHandoffPreamble(hRounds, 24*1024))
 }

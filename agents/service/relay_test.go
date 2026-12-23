@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -43,6 +44,8 @@ type fullRelayConvStore struct {
 	blobs  map[string]string
 	// failAppendAfter: the n-th AppendConversationEvent from now fails (0 = never).
 	failAppendAfter int
+	// eventReads counts the rounds whose events were read.
+	eventReads int
 	// failUnread: an UpdateConversation that sets unread fails.
 	failUnread bool
 }
@@ -190,7 +193,7 @@ func (s *fullRelayConvStore) SendMessage(
 	}
 	rs := &conversationsv1.RoundSummary{
 		RoundId:         rid,
-		RoundIndex:      uint32(len(s.rounds[cid]) + 1),
+		RoundIndex:      uint32(len(s.rounds[cid])),
 		StartedAtUnixMs: ev.CreatedAtUnixMs,
 		LeadEvent:       ev,
 	}
@@ -233,7 +236,7 @@ func (s *fullRelayConvStore) AppendConversationEvent(
 		ev.RoundId = ev.Id
 		rid = ev.Id
 		s.rounds[cid] = append(s.rounds[cid], &conversationsv1.RoundSummary{
-			RoundId: rid, RoundIndex: uint32(len(s.rounds[cid]) + 1), StartedAtUnixMs: ev.CreatedAtUnixMs, LeadEvent: ev,
+			RoundId: rid, RoundIndex: uint32(len(s.rounds[cid])), StartedAtUnixMs: ev.CreatedAtUnixMs, LeadEvent: ev,
 		})
 	}
 	if req.Msg.GetFullDetail() != "" {
@@ -303,18 +306,41 @@ func (s *fullRelayConvStore) PatchConversationEvent(
 	}), nil
 }
 
+// roundWindow pages like the store: a page is the newest rounds before the cursor, and the one before it is
+// prev_cursor.
+func (s *fullRelayConvStore) roundWindow(cid string, page *commonv1.PageRequest, limit int) ([]*conversationsv1.RoundSummary, *commonv1.PageMeta) {
+	rounds := s.rounds[cid]
+	end := len(rounds)
+	if at, err := strconv.Atoi(page.GetCursor()); err == nil {
+		end = max(0, min(end, at))
+	}
+	start := max(0, end-limit)
+	meta := &commonv1.PageMeta{HasEarlier: start > 0, HasMore: end < len(rounds), TotalCount: uint64(len(rounds))}
+	if meta.HasEarlier {
+		meta.PrevCursor = strconv.Itoa(start)
+	}
+	if meta.HasMore {
+		meta.NextCursor = strconv.Itoa(end)
+	}
+	return rounds[start:end], meta
+}
+
 func (s *fullRelayConvStore) ListRounds(
 	_ context.Context,
 	req *connect.Request[conversationsv1.ListRoundsRequest],
 ) (*connect.Response[conversationsv1.ListRoundsResponse], error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	src := s.rounds[req.Msg.GetConversationId()]
-	out := make([]*conversationsv1.RoundSummary, 0, len(src))
-	for _, r := range src {
+	limit := int(req.Msg.GetPage().GetLimit())
+	if limit == 0 {
+		limit = 60
+	}
+	window, meta := s.roundWindow(req.Msg.GetConversationId(), req.Msg.GetPage(), limit)
+	out := make([]*conversationsv1.RoundSummary, 0, len(window))
+	for _, r := range window {
 		out = append(out, r.CloneVT())
 	}
-	return connect.NewResponse(&conversationsv1.ListRoundsResponse{Rounds: out}), nil
+	return connect.NewResponse(&conversationsv1.ListRoundsResponse{Rounds: out, PageMeta: meta}), nil
 }
 
 func (s *fullRelayConvStore) GetRoundEvents(
@@ -323,13 +349,23 @@ func (s *fullRelayConvStore) GetRoundEvents(
 ) (*connect.Response[conversationsv1.GetRoundEventsResponse], error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	wanted := map[string]bool{req.Msg.GetRoundId(): true}
+	var meta *commonv1.PageMeta
+	if req.Msg.GetRoundId() == "" {
+		window, m := s.roundWindow(req.Msg.GetConversationId(), req.Msg.GetPage(), 25)
+		wanted, meta = map[string]bool{}, m
+		for _, r := range window {
+			wanted[r.GetRoundId()] = true
+		}
+	}
+	s.eventReads += len(wanted)
 	var out []*conversationsv1.ConversationEventItem
 	for _, ev := range s.events[req.Msg.GetConversationId()] {
-		if ev.GetRoundId() == req.Msg.GetRoundId() {
+		if wanted[ev.GetRoundId()] {
 			out = append(out, ev.CloneVT())
 		}
 	}
-	return connect.NewResponse(&conversationsv1.GetRoundEventsResponse{Events: out}), nil
+	return connect.NewResponse(&conversationsv1.GetRoundEventsResponse{Events: out, PageMeta: meta}), nil
 }
 
 func (s *fullRelayConvStore) ReadConversationBlob(
@@ -346,6 +382,51 @@ func (s *fullRelayConvStore) ReadConversationBlob(
 		Text:       txt,
 		TotalBytes: uint64(len(txt)),
 	}), nil
+}
+
+// ManageTimeline knows as much as a rollback of the context needs: cutting the conversation at a round.
+func (s *fullRelayConvStore) ManageTimeline(
+	_ context.Context,
+	req *connect.Request[conversationsv1.ManageTimelineRequest],
+) (*connect.Response[conversationsv1.ManageTimelineResponse], error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	q := req.Msg.GetRequest()
+	cid := q.GetConversationId()
+	if q.GetAction() == "checkpoint" {
+		at := slices.IndexFunc(s.rounds[cid], func(rs *conversationsv1.RoundSummary) bool { return rs.GetRoundId() == q.GetRoundId() })
+		gone := map[string]bool{}
+		for _, rs := range s.rounds[cid][at:] {
+			gone[rs.GetRoundId()] = true
+		}
+		s.rounds[cid] = s.rounds[cid][:at]
+		s.events[cid] = slices.DeleteFunc(s.events[cid], func(ev *conversationsv1.ConversationEventItem) bool { return gone[ev.GetRoundId()] })
+	}
+	return connect.NewResponse(&conversationsv1.ManageTimelineResponse{Result: &conversationsv1.TruncateAfterRoundResponse{
+		Conversation:   s.convs[cid].CloneVT(),
+		TimelineDigest: fmt.Sprintf("%d events", len(s.events[cid])),
+	}}), nil
+}
+
+func (s *fullRelayConvStore) RemoveConversationEvent(
+	_ context.Context,
+	req *connect.Request[conversationsv1.RemoveConversationEventRequest],
+) (*connect.Response[conversationsv1.RemoveConversationEventResponse], error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cid, id := req.Msg.GetConversationId(), req.Msg.GetEventId()
+	gone := s.byID[id]
+	if gone == nil {
+		return nil, connect.NewError(connect.CodeNotFound, fmt.Errorf("event %q not found", id))
+	}
+	delete(s.byID, id)
+	s.events[cid] = slices.DeleteFunc(s.events[cid], func(ev *conversationsv1.ConversationEventItem) bool { return ev.GetId() == id })
+	for _, rs := range s.rounds[cid] {
+		if rs.GetRoundId() == gone.GetRoundId() && gone.GetKind() != "assistant" {
+			rs.MidEventCount--
+		}
+	}
+	return connect.NewResponse(&conversationsv1.RemoveConversationEventResponse{}), nil
 }
 
 func (s *fullRelayConvStore) isRunning(cid string) bool {

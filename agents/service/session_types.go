@@ -82,6 +82,7 @@ type managedACPSession struct {
 	lastNativeSyncKey           string
 	errorReplyMarker            string
 	pendingHandoffPreamble      string
+	prompts                     []sentPrompt // what this process was sent, oldest first (prompt_log.go); under mu
 	reloadToolsInPlace          bool
 	// nativeAutoMode (L75, AcpLaunchPlan.agent_native_auto_mode): "auto" is the agent's own auto mode on this launch;
 	// otherwise it is the host's (permission_auto.go).

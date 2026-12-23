@@ -23,6 +23,7 @@ type conversationPlan struct {
 	timeline   *cv.TruncateAfterRoundResponse
 	nodes      []string
 	operations map[string]*sf.FileRollbackOperation
+	kept       []string
 	dropped    []string
 	created    time.Time
 }
@@ -55,7 +56,10 @@ func (h *Handler) planSmart(ctx context.Context, q *ac.RollbackContextRequest) (
 	if timeline.TimelineDigest == "" {
 		return nil, errors.New("请先更新会话插件")
 	}
-	all := h.listConversationRoundIDs(node.WithTargetNode(ctx, node.LocalID), id)
+	all, e := h.listConversationRoundIDs(node.WithTargetNode(ctx, node.LocalID), id)
+	if e != nil {
+		return nil, e
+	}
 	first := slices.Index(all, q.RoundId)
 	if first < 0 {
 		return nil, errors.New("未找到回退轮次")
@@ -71,7 +75,7 @@ func (h *Handler) planSmart(ctx context.Context, q *ac.RollbackContextRequest) (
 	if pending != nil {
 		return nil, errors.New("上次回退未完成，请先恢复")
 	}
-	p := &conversationPlan{request: q.CloneVT(), timeline: timeline, dropped: all[first:], report: &sf.FileRollbackReport{Phase: "ready", OperationId: fh.NewMutationID()}, operations: map[string]*sf.FileRollbackOperation{}, created: time.Now()}
+	p := &conversationPlan{request: q.CloneVT(), timeline: timeline, kept: all[:first], dropped: all[first:], report: &sf.FileRollbackReport{Phase: "ready", OperationId: fh.NewMutationID()}, operations: map[string]*sf.FileRollbackOperation{}, created: time.Now()}
 	p.report.Warnings = slices.Clone(timeline.Warnings)
 	p.report.Warnings = append(p.report.Warnings, "Git 分支和提交历史、外部服务操作不会自动回退")
 	roots := rollbackRoots(timeline.Conversation.GetWorkspaceRoots(), timeline.Conversation.GetRemoteWorkspaces())
