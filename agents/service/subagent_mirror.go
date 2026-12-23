@@ -171,9 +171,20 @@ func (s *managedACPSession) createSubagentMirrorRPC(parentToolCallID string) (*s
 // mirrorSubagentUpdate projects one sub-agent update into its mirror (opening the mirror on the first one).
 func (s *managedACPSession) mirrorSubagentUpdate(parentToolCallID string, u acp.NormalizedUpdate) {
 	if how, ended := u.Meta[acp.MetaSubagentEnded].(string); ended {
+		status := mirrorEndStatus(how)
+		if status == subagentStopped || status == subagentFailed {
+			// Cancellation or failure can precede the first chunk. Only a recorded
+			// dispatch owns a child: ordinary background tools also send end notices.
+			s.mu.Lock()
+			_, dispatched := s.dispatches[parentToolCallID]
+			s.mu.Unlock()
+			if dispatched {
+				s.ensureSubagentMirror(parentToolCallID)
+			}
+		}
 		s.mirrorMu.Lock()
 		if m := s.mirrors[parentToolCallID]; m != nil {
-			s.finishMirrorLocked(m, mirrorEndStatus(how))
+			s.finishMirrorLocked(m, status)
 		}
 		s.mirrorMu.Unlock()
 		return

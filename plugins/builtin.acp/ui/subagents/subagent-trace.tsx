@@ -20,6 +20,7 @@ import {
   subagentConversation,
   subagentDispatchInput,
   subagentName,
+  subagentIssue,
   subagentAlive,
   subagentContextTokens,
   subagentResult,
@@ -27,10 +28,12 @@ import {
 
 function SubagentDetail({ event, conversationId }: TraceDetailProps) {
   const _t = useT(NS)
-  const contextTokens = subagentContextTokens(subagentConversation(useConversationList(), conversationId, event.id))
+  const child = subagentConversation(useConversationList(), conversationId, event.id)
+  const issue = subagentIssue(event, child)
+  const contextTokens = subagentContextTokens(child)
   const action = subagentAction(event)
   const input = subagentDispatchInput(event)
-  const running = isRunningEvent(event)
+  const running = !issue && isRunningEvent(event)
   // 发消息与完成汇报：正文就是那条消息 / 那份汇报，按 Markdown 渲染。
   if (action === "message" || action === "messageParent" || action === "finish") {
     const body = input.prompt || ""
@@ -54,7 +57,7 @@ function SubagentDetail({ event, conversationId }: TraceDetailProps) {
     )
   }
   const task = input.description || subagentName(event)
-  const result = running ? "" : subagentResult(event)
+  const result = running || (issue && event.status === "done") ? "" : subagentResult(event)
   return (
     <>
       {task ? (
@@ -69,11 +72,17 @@ function SubagentDetail({ event, conversationId }: TraceDetailProps) {
       ) : null}
       {running ? null : (
         <TraceDetailSection label={_t("field.result")} copy={result || undefined}>
+          {issue ? (
+            <p className={issue === "failed" ? "text-destructive" : "text-muted-foreground"}>{_t(`status.${issue}`)}</p>
+          ) : null}
+          {issue === "failed" && child && !result ? (
+            <p className="text-label text-muted-foreground">{_t("status.failureHint")}</p>
+          ) : null}
           {result ? (
             <div className="text-body">
               <AgentMarkdown content={result} />
             </div>
-          ) : (
+          ) : issue ? null : (
             <TraceEmpty>—</TraceEmpty>
           )}
         </TraceDetailSection>

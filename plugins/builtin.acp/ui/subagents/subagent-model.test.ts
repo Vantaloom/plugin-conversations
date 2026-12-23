@@ -10,6 +10,7 @@ import {
   subagentContextTokens,
   subagentConversation,
   subagentDispatchInput,
+  subagentIssue,
   subagentName,
 } from "./subagent-model"
 
@@ -26,6 +27,15 @@ function call(id: string, tool: string, extra: Partial<AgentConversationFlowEven
 }
 
 const record = (id: string, extra: Partial<ConversationRecord> = {}): ConversationRecord => ({ id, title: id, ...extra })
+
+test("dispatch status follows the child even after a successful dispatch", () => {
+  const dispatched = call("a", "invoke_subagent", { status: "done" })
+  assert.equal(subagentIssue(dispatched, { subagentStatus: "failed" }), "failed")
+  assert.equal(subagentIssue(dispatched, { subagentStatus: "stopped" }), "stopped")
+  assert.equal(subagentIssue(dispatched, { subagentStatus: "finished" }), undefined)
+  assert.equal(subagentIssue(dispatched), undefined)
+  assert.equal(subagentIssue(call("b", "Agent", { status: "failed" })), "failed")
+})
 
 test("subagentAction tells a dispatch from the other orchestration calls", () => {
   assert.equal(subagentAction(call("a", "Agent")), "dispatch")

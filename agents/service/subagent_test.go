@@ -355,3 +355,27 @@ func TestCodexSpawnedAgentMirror(t *testing.T) {
 		t.Fatal("…the same mirror, not a new one")
 	}
 }
+
+func TestSubagentEndBeforeFirstOutput(t *testing.T) {
+	for _, how := range []string{"stopped", "failed"} {
+		t.Run(how, func(t *testing.T) {
+			store := newFullRelayConvStore()
+			h := relayHandler(t, store)
+			store.convs["parent"] = &conversationsv1.ConversationItem{Id: "parent", Runtime: "antigravity"}
+			s := &managedACPSession{host: h, conversationID: "parent", runtimeID: "antigravity",
+				dispatches: map[string]subagentDispatchRow{"child": {eventID: "dispatch", toolName: "invoke_subagent", rawInput: `{"Prompt":"Read input.txt"}`}},
+			}
+			end := acp.NormalizedUpdate{Meta: map[string]any{acp.MetaSubagentEnded: how}}
+			s.mirrorSubagentUpdate("unrelated", end)
+			if childOf(store, "parent") != nil {
+				t.Fatal("unrelated task created a child conversation")
+			}
+			s.mirrorSubagentUpdate("child", end)
+			s.mirrorSubagentUpdate("child", end)
+			child := childOf(store, "parent")
+			if child == nil || child.GetParentEventId() != "dispatch" || !child.GetReadOnly() || store.isRunning(child.GetId()) {
+				t.Fatalf("missing or running child after %s: %v", how, child)
+			}
+		})
+	}
+}

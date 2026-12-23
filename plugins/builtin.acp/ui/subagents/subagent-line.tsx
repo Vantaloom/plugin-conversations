@@ -7,23 +7,31 @@ import { cn } from "@vantaloom/ui/lib/utils"
 import {
   type AgentConversationFlowEvent,
   FlowLineButton,
+  FlowLocationContext,
   FlowSideActionsContext,
   ToolRunElapsed,
 } from "../../../builtin.conversations/ui/modules/conversation-flow/api"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 
+import { useConversationList } from "../../../builtin.conversations/ui/modules/conversation-data/api"
 import { NS } from "./i18n"
-import { isRunningEvent, subagentAction, subagentName } from "./subagent-model"
+import { isRunningEvent, subagentAction, subagentConversation, subagentIssue, subagentName } from "./subagent-model"
 
 export function SubagentLine({ event }: { event: AgentConversationFlowEvent }) {
   const _t = useT(NS)
   const { openTrace } = React.useContext(FlowSideActionsContext)
-  const running = isRunningEvent(event)
+  const location = React.useContext(FlowLocationContext)
+  const child = subagentConversation(useConversationList(), location?.conversationId ?? "", event.id)
+  const issue = subagentIssue(event, child)
+  const running = !issue && isRunningEvent(event)
   return (
     <article className="vtl-agent-event-row" data-kind={event.kind}>
       <FlowLineButton expandable={false} onActivate={openTrace ? () => openTrace(event) : undefined}>
         <span className={cn(running && "vtl-shiny-text")}>{_t(`verb.${subagentAction(event)}`)}</span>
         {subagentName(event)}
+        {issue ? (
+          <span className={issue === "failed" ? "text-destructive" : "text-muted-foreground"}>{_t(`status.${issue}`)}</span>
+        ) : null}
         <ToolRunElapsed running={running} startedAtMs={event.startedAtMs ?? event.createdAt} />
       </FlowLineButton>
     </article>

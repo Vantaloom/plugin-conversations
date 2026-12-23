@@ -2,8 +2,8 @@
 //
 // 子代理调用 = kind 为 subagent 的工具事件（Claude Code 的 Agent / Task、Codex 的 spawnAgent…、Vantaloom 的
 // spawn_subagent，同化规则见 sdk/go/harness）。能进入的子代理是一个子会话：parentConversationId 指父会话、
-// parentEventId 指派它出来的那一行。Vantaloom 的子代理是普通会话（能发消息）；Claude Code 与 Codex 进程内部的
-// 子代理是只读的转写镜像（readOnly）；Antigravity 的子代理没有转写，只有这一行。
+// parentEventId 指派它出来的那一行。Vantaloom 的子代理是普通会话（能发消息）；Claude Code、Codex 和 Antigravity 进程内部的
+// 子代理是只读的转写镜像（readOnly）。
 
 import type { ConversationRecord } from "../../../builtin.conversations/ui/modules/conversation-data/api"
 import type { AgentConversationFlowEvent } from "../../../builtin.conversations/ui/modules/conversation-flow/api"
@@ -145,6 +145,12 @@ export function subagentConversation(
   eventId: string
 ): ConversationRecord | undefined {
   return records.find((r) => r.parentConversationId === parentId && r.parentEventId === eventId)
+}
+
+/** 派发返回后，异步子任务仍可能被停止或失败。子会话有自己的终态。 */
+export function subagentIssue(event: AgentConversationFlowEvent, child?: Pick<ConversationRecord, "subagentStatus">) {
+  const status = child?.subagentStatus ?? event.status
+  return status === "failed" || status === "stopped" ? status : undefined
 }
 
 /** 子代理上报的上下文用量（用了多少 / 窗口多大）；没报过用量是空的，没报过窗口只写用量。 */
