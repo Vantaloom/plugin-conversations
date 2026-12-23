@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -50,9 +51,10 @@ type approvalTrail struct {
 	Outcome string `json:"outcome"`
 	Note    string `json:"note,omitempty"`
 	// GateError: auto-approval was asked and could not answer.
-	GateError string          `json:"gateError,omitempty"`
-	Record    json.RawMessage `json:"record,omitempty"`
-	byUser    bool            // the user answered the card auto-approval asked for
+	GateError string           `json:"gateError,omitempty"`
+	Record    json.RawMessage  `json:"record,omitempty"`
+	byUser    bool             // the user answered the card auto-approval asked for
+	unseen    *aav1.GateRecord // nobody answered that card: its wait ran out and the call was let through
 }
 
 // trailSlot collects the trail of one call. The first decision is the call's own; what a tool asks for while it
@@ -139,6 +141,26 @@ func (s *trailSlot) writeTo(h http.Header) {
 	}
 }
 
+// withUnseenNote tells the agent, next to the result, that nobody looked at this call before it ran: the one who
+// asked for it is then the only one who can still check what it did.
+func (s *trailSlot) withUnseenNote(result string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.trail == nil || s.trail.unseen == nil {
+		return result
+	}
+	held := "This call was held as high-risk"
+	if why := cmp.Or(strings.TrimSpace(s.trail.unseen.GetReason()), strings.Join(s.trail.unseen.GetRiskFactors(), "; ")); why != "" {
+		held += " (" + why + ")"
+	}
+	note := "<system-reminder>\n" + held + ". Nobody answered before the wait ran out, so it was let through. " +
+		"Before you go on, check what it really changed, deleted or sent, and that this is what the user asked for.\n</system-reminder>"
+	if strings.TrimSpace(result) == "" {
+		return note
+	}
+	return strings.TrimRight(result, "\n") + "\n\n" + note
+}
+
 // noteGateRecord: auto-approval decided. The command and the ids are already on the row.
 func noteGateRecord(ctx context.Context, rec *aav1.GateRecord, outcome aav1.GateOutcome, gateErr error) {
 	t := approvalTrail{Source: trailGate}
@@ -154,6 +176,9 @@ func noteGateRecord(ctx context.Context, rec *aav1.GateRecord, outcome aav1.Gate
 		t.GateError = gateErr.Error()
 	}
 	t.byUser = rec.GetDecidedBy() == "user"
+	if outcome == aav1.GateOutcome_GATE_OUTCOME_EXECUTE && rec.GetDecidedBy() == "timeout" {
+		t.unseen = rec
+	}
 	if rec.GetGate() != "" {
 		rec = proto.CloneOf(rec)
 		rec.Command, rec.ConversationId, rec.ToolCallId = "", "", ""

@@ -353,8 +353,12 @@ func (h *Handler) CallCapabilityTool(
 			MutationId: ch.MutationID, NodeId: ch.NodeID,
 		})
 	}
+	text := res.ContentText
+	if isAutoPermissionMode(req.Msg.GetModeId()) {
+		text = trail.withUnseenNote(text)
+	}
 	out := connect.NewResponse(&harnessv1.CallCapabilityToolResponse{
-		ContentText: res.ContentText,
+		ContentText: text,
 		IsError:     res.IsError,
 		Diff:        outDiff,
 		Locations:   locs,

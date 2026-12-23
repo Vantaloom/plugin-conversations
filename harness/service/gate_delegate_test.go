@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -141,7 +142,9 @@ func TestGateCardCountdownIsHandedBack(t *testing.T) {
 		},
 		resolve: func(r *aav1.ResolveHumanCardRequest) *aav1.ResolveHumanCardResponse {
 			if r.GetTimedOut() {
-				return &aav1.ResolveHumanCardResponse{Outcome: aav1.GateOutcome_GATE_OUTCOME_EXECUTE}
+				return &aav1.ResolveHumanCardResponse{Outcome: aav1.GateOutcome_GATE_OUTCOME_EXECUTE, Record: &aav1.GateRecord{
+					Gate: "dangerWindow", DecidedBy: "timeout", Reason: "强制推送会改写远端历史",
+				}}
 			}
 			return &aav1.ResolveHumanCardResponse{Outcome: aav1.GateOutcome_GATE_OUTCOME_REJECT, ResultText: "[REJECTED] 用户拒绝"}
 		},
@@ -180,8 +183,25 @@ func TestGateCardCountdownIsHandedBack(t *testing.T) {
 		if out.GetIsError() || *ran != 1 || len(aa.resolved) != 1 || !aa.resolved[0].GetTimedOut() || aa.resolved[0].GetToken() != "gate-1" {
 			t.Fatalf("window timeout: %+v resolved=%+v", out, aa.resolved)
 		}
+		// The agent learns next to the result that nobody had looked at the call.
+		if text := out.GetContentText(); !strings.HasPrefix(text, "ran\n\n<system-reminder>") || !strings.Contains(text, "强制推送会改写远端历史") || !strings.Contains(text, "let through") {
+			t.Fatalf("result after the timeout: %q", text)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the card did not time out")
+	}
+}
+
+// Only a call nobody looked at gets the note: not one the user approved, not one the gate cleared by itself, and not
+// approval mode, where letting a call through at the end of the countdown is the user's own setting.
+func TestOnlyAnUnseenAutoModeCallIsToldSo(t *testing.T) {
+	for _, tc := range []struct{ mode, decidedBy string }{{"auto", "user"}, {"auto", "mechanical"}, {"acceptEdits", "timeout"}} {
+		h, ran := gateRig(t, &fakeAutoApproval{decide: func(*aav1.DecideToolCallRequest) (*aav1.DecideToolCallResponse, error) {
+			return &aav1.DecideToolCallResponse{Outcome: aav1.GateOutcome_GATE_OUTCOME_EXECUTE, Record: &aav1.GateRecord{Gate: "human", DecidedBy: tc.decidedBy, Reason: "x"}}, nil
+		}})
+		if out := call(t, h, tc.mode, "vantaloom_exec", `{"command":"git push"}`, false); out.GetContentText() != "ran" || *ran != 1 {
+			t.Fatalf("%+v: %q", tc, out.GetContentText())
+		}
 	}
 }
 
