@@ -62,8 +62,10 @@ func (h *Handler) awaitToolApproval(ctx context.Context, def harness.ToolDefinit
 }
 
 // gateCard is a card shown for builtin.auto-approval (L75): its reason, and either its own countdown (wait > 0, the
-// decision at zero is auto-approval's) or none (wait = 0: the user's countdown setting below applies).
+// decision at zero is auto-approval's) or none (wait = 0: the user's countdown setting below applies). noCountdown is
+// for what only the user may decide (user_decision.go): it waits until they answer, whatever the setting says.
 type gateCard struct {
+	noCountdown   bool
 	reason        string
 	waitSeconds   uint32
 	timeoutAction string
@@ -155,7 +157,9 @@ func (h *Handler) showApprovalCard(ctx context.Context, def harness.ToolDefiniti
 	}
 	autoAction, autoSeconds := "", uint32(0)
 	countdown := uint32(0)
-	if gc != nil && gc.waitSeconds > 0 {
+	if gc != nil && gc.noCountdown {
+		// Nothing to show and nothing to wait for but the answer.
+	} else if gc != nil && gc.waitSeconds > 0 {
 		countdown = gc.waitSeconds
 		approvalInfo["timeoutAction"] = gc.timeoutAction
 	} else {

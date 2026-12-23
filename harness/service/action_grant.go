@@ -170,6 +170,13 @@ func (h *Handler) checkActionGrant(
 		return connect.NewResponse(&harnessv1.CheckActionGrantResponse{Allowed: true}), nil
 	}
 
+	if msg.GetUserDecides() {
+		out, err := h.checkUserDecision(ctx, msg, fakeDef, invReq)
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(out), nil
+	}
 	if msg.GetScopeKey() == folderAccessKey {
 		out, err := h.checkFolderAccess(ctx, msg, fakeDef, invReq)
 		if err != nil {
