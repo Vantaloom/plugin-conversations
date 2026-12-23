@@ -15,10 +15,9 @@ import {
 import type { Context } from "@vantaloom/workbench-kernel"
 import { toast } from "@vantaloom/ui/components/sonner"
 
-import type { ConversationRecord } from "../modules/conversation-data/api"
-
 import type { PendingEvent, PendingEventFeed } from "../modules/input-requests/extension-points"
-import { decodePendingTopic, PENDING_TOPICS, pendingInputToEvent, remoteWaitingKey } from "./pending-wire"
+import { decodePendingTopic, PENDING_TOPICS, pendingInputToEvent } from "./pending-wire"
+import { RemotePendingLists } from "./remote-pending"
 
 type TopicKey = keyof typeof PENDING_TOPICS
 
@@ -30,8 +29,11 @@ export class AgentHostPendingFeed implements PendingEventFeed {
   readonly id = "agent-hosts"
   private readonly local: Record<TopicKey, PendingEvent[]> = { acpHost: [], harness: [] }
   private readonly seen: Record<TopicKey, boolean> = { acpHost: false, harness: false }
-  private readonly remote = new Map<string, PendingEvent[]>()
-  private remoteKeys = new Map<string, string>()
+  private readonly remote = new RemotePendingLists(
+    (nodeId) => this.pullRemote(nodeId),
+    () => this.emit(),
+    (err) => toast.error(String(err instanceof Error ? err.message : err))
+  )
   private cached: readonly PendingEvent[] | null = null
   private readonly listeners = new Set<() => void>()
 
@@ -51,10 +53,11 @@ export class AgentHostPendingFeed implements PendingEventFeed {
           })
         )
       }
-      unsubs.push(conversations.subscribe(() => this.syncRemote(conversations.list())))
-      this.syncRemote(conversations.list())
+      unsubs.push(conversations.subscribe(() => this.remote.sync(conversations.list())))
+      this.remote.sync(conversations.list())
       return () => {
         for (const unsub of unsubs) unsub()
+        this.remote.stop()
       }
     }, "input-requests.pending-feed")
   }
@@ -68,7 +71,7 @@ export class AgentHostPendingFeed implements PendingEventFeed {
 
   snapshot = (): readonly PendingEvent[] => {
     if (!this.cached) {
-      this.cached = [...this.local.acpHost, ...this.local.harness, ...[...this.remote.values()].flat()]
+      this.cached = [...this.local.acpHost, ...this.local.harness, ...this.remote.events()]
     }
     return this.cached
   }
@@ -91,38 +94,12 @@ export class AgentHostPendingFeed implements PendingEventFeed {
     this.emit()
   }
 
-  private syncRemote(records: ReadonlyArray<ConversationRecord>): void {
-    const next = remoteWaitingKey(records)
-    let changed = false
-    for (const node of [...this.remote.keys()]) {
-      if (!next.has(node)) {
-        this.remote.delete(node)
-        changed = true
-      }
-    }
-    const prev = this.remoteKeys
-    this.remoteKeys = next
-    for (const [node, key] of next) {
-      if (prev.get(node) !== key) void this.pullRemote(node)
-    }
-    if (changed) this.emit()
-  }
-
-  private async pullRemote(nodeId: string): Promise<void> {
+  private async pullRemote(nodeId: string): Promise<PendingEvent[]> {
     const transport = this.ctx.backend.transport
-    try {
-      const [acp, harness] = await Promise.all([
-        transport.client(AcpHostService).listPendingInputs(create(ListPendingInputsRequestSchema, {}), { headers: nodeHeaders(nodeId) }),
-        transport.client(HarnessService).listPendingApprovals(create(ListPendingApprovalsRequestSchema, {}), { headers: nodeHeaders(nodeId) }),
-      ])
-      if (!this.remoteKeys.has(nodeId)) return
-      this.remote.set(
-        nodeId,
-        [...acp.inputs, ...harness.inputs].map((input) => ({ conversationId: input.conversationId, event: pendingInputToEvent(input) }))
-      )
-      this.emit()
-    } catch (err) {
-      toast.error(String(err instanceof Error ? err.message : err))
-    }
+    const [acp, harness] = await Promise.all([
+      transport.client(AcpHostService).listPendingInputs(create(ListPendingInputsRequestSchema, {}), { headers: nodeHeaders(nodeId) }),
+      transport.client(HarnessService).listPendingApprovals(create(ListPendingApprovalsRequestSchema, {}), { headers: nodeHeaders(nodeId) }),
+    ])
+    return [...acp.inputs, ...harness.inputs].map((input) => ({ conversationId: input.conversationId, event: pendingInputToEvent(input) }))
   }
 }
