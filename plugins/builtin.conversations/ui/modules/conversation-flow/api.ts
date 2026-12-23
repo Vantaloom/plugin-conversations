@@ -42,7 +42,9 @@ export { useHighlightedCode } from "../../flow/agent-conversation-flow/code-high
 /** 事件与行的类型 */
 export {
   getFileDisplayName,
+  type AgentConversationFlowApprovalRecord,
   type AgentConversationFlowApprovalRequest,
+  type AgentConversationFlowApprovalTrail,
   type AgentConversationFlowEvent,
   type AgentConversationFlowFile,
   type AgentConversationFlowGoal,

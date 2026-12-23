@@ -80,6 +80,44 @@ export type AgentConversationFlowApprovalRequest = {
   timedOut?: boolean
 }
 
+/**
+ * 一次调用是怎么放行或拒绝的（后端写在调用自己的事件上，不是审批卡那一条）。
+ * source：unrestricted 危险模式 / allowlist 白名单 / granted 始终允许过 / rule 策略规则（note 是规则名）/ policy 默认策略 /
+ * agentAuto 智能体的自动模式自己审查 / agentSelf 智能体没有请求审批 / gate 自动审批（record 是整条记录）/ user 用户点的 /
+ * timeout 审批卡到点 / unreadable 记录读不出来（note 是报错）。
+ */
+export type AgentConversationFlowApprovalTrail = {
+  source: string
+  /** executed | rejected | refused（硬拒绝或策略不许）| stopped（没等到决定，运行就停了）。 */
+  outcome: string
+  /** 用户附的话、规则名。 */
+  note?: string
+  /** 自动审批没答上来时它报的错。 */
+  gateError?: string
+  record?: AgentConversationFlowApprovalRecord
+}
+
+/** 自动审批的一条记录（proto GateRecord 的 JSON，空值不写）。 */
+export type AgentConversationFlowApprovalRecord = {
+  safety?: string
+  reason?: string
+  riskFactors?: string[]
+  gate?: string
+  decidedBy?: string
+  decisionNote?: string
+  jevMs?: number
+  judgeMs?: number
+  reflectionMs?: number
+  humanMs?: number
+  semanticSource?: string
+  semanticHigh?: boolean
+  scores?: Array<{ domain: string; probability?: number }>
+  /** 「代码」或「代码: 原文」，如 timeout、error: HTTP 500。 */
+  jevAbsentReason?: string
+  /** confirm | cancel | stopped | undecided: 原因。 */
+  reflectionVerdict?: string
+}
+
 export type ToolResultRow = {
   key: string
   label: string

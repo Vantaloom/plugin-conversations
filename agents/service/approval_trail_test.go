@@ -226,7 +226,7 @@ func TestHarnessTrailReachesTheRow(t *testing.T) {
 		t.Fatalf("a failed call: %+v", got)
 	}
 	har.err, har.header = nil, "%%%"
-	if got := call("call-d", "call-d", "别的"); got == nil || got.GateError == "" {
+	if got := call("call-d", "call-d", "别的"); got == nil || got.Source != trailUnreadable || got.Note == "" {
 		t.Fatalf("a header that cannot be read is told: %+v", got)
 	}
 

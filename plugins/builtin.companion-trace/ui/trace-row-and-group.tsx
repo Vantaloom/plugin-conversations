@@ -22,6 +22,7 @@ import { ChunkedRows } from "@vantaloom/plugin-sdk/shared/chunked-rows"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 
+import { approvalLine } from "./approval-line"
 import { NS } from "./i18n"
 import { inspectionText } from "./inspect-view"
 import {
@@ -31,8 +32,29 @@ import {
   type TraceRow,
 } from "./model"
 
-/** 轨迹一行的高度（按块渲染时没挂上的块按它留位）。 */
+/** 轨迹一行的高度（按块渲染时没挂上的块按它留位）；命令下面的「审批」另占一行小字。 */
 export const TRACE_ROW_PX = 26
+const APPROVAL_LINE_PX = 18
+
+export const traceRowHeight = (row: TraceRow) => TRACE_ROW_PX + (row.approval ? APPROVAL_LINE_PX : 0)
+
+/** 命令下面的「审批」：一行小字，放不下时悬停看全文，详情区也有全文。 */
+function ApprovalRow({ row }: { row: TraceRow }) {
+  const _t = useT(NS)
+  const { text, rejected } = approvalLine(row.event, _t)
+  return (
+    <Hint label={text} side="left">
+      <div
+        className={cn(
+          "h-[18px] min-w-0 truncate pl-[22px] text-caption",
+          rejected ? "text-destructive" : "text-muted-foreground"
+        )}
+      >
+        {text}
+      </div>
+    </Hint>
+  )
+}
 
 export const TraceRowView = React.memo(function TraceRowView({
   row,
@@ -66,7 +88,7 @@ export const TraceRowView = React.memo(function TraceRowView({
           data-trace-id={row.id}
           onClick={() => onSelect(row.id)}
           className={cn(
-            "relative flex h-[26px] cursor-default select-none items-center gap-2 pr-3",
+            "relative cursor-default select-none pr-3",
             indented ? "scroll-mt-[26px] pl-9" : "pl-3",
             head
               ? cn("sticky top-0 z-10", selected ? "bg-muted" : "bg-background hover:bg-muted")
@@ -78,34 +100,37 @@ export const TraceRowView = React.memo(function TraceRowView({
           {selected ? (
             <span aria-hidden className="absolute inset-y-[4px] left-0.5 w-[3px] rounded-full bg-info" />
           ) : null}
-          <Icon
-            className={cn(
-              "size-3.5 shrink-0",
-              status === "running"
-                ? "animate-spin text-info-ink"
-                : status === "failed"
-                  ? "text-destructive"
-                  : head
-                    ? "text-foreground/70"
-                    : "text-muted-foreground"
-            )}
-          />
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate",
-              entry.mono ? "font-mono text-label" : "text-body",
-              status === "failed" ? "text-destructive" : head ? "text-foreground" : "text-foreground/80"
-            )}
-          >
-            {row.text}
-          </span>
-          {time ? (
-            <Hint label={fullTime(time)} side="left">
-              <span className="shrink-0 text-caption text-muted-foreground/70 tabular-nums">
-                {relativeTime(time, now)}
-              </span>
-            </Hint>
-          ) : null}
+          <div className="flex h-[26px] items-center gap-2">
+            <Icon
+              className={cn(
+                "size-3.5 shrink-0",
+                status === "running"
+                  ? "animate-spin text-info-ink"
+                  : status === "failed"
+                    ? "text-destructive"
+                    : head
+                      ? "text-foreground/70"
+                      : "text-muted-foreground"
+              )}
+            />
+            <span
+              className={cn(
+                "min-w-0 flex-1 truncate",
+                entry.mono ? "font-mono text-label" : "text-body",
+                status === "failed" ? "text-destructive" : head ? "text-foreground" : "text-foreground/80"
+              )}
+            >
+              {row.text}
+            </span>
+            {time ? (
+              <Hint label={fullTime(time)} side="left">
+                <span className="shrink-0 text-caption text-muted-foreground/70 tabular-nums">
+                  {relativeTime(time, now)}
+                </span>
+              </Hint>
+            ) : null}
+          </div>
+          {row.approval ? <ApprovalRow row={row} /> : null}
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-44">
@@ -178,7 +203,7 @@ export function TraceGroupView({
           ) : null}
           <ChunkedRows
             items={group.rows}
-            rowEstimate={TRACE_ROW_PX}
+            itemEstimate={traceRowHeight}
             render={(row) => (
               <TraceRowView
                 key={row.id}

@@ -45,7 +45,7 @@ import {
 import { useUiState } from "@vantaloom/plugin-sdk/plugins/settings/api"
 import { decodeDetailHeight, DETAIL_HEIGHT_KEY, TRACE_UI_STATE } from "./ui-state"
 import { computeTraceFilterFacets, TraceFilterMenu } from "./trace-filter-menu"
-import { TRACE_ROW_PX, TraceGroupView } from "./trace-row-and-group"
+import { TRACE_ROW_PX, TraceGroupView, traceRowHeight } from "./trace-row-and-group"
 import { useTraceRevealRequest } from "./reveal-store"
 
 function useNow(intervalMs: number): number {
@@ -256,7 +256,7 @@ function TraceView({ conversationId }: { conversationId: string }) {
         ) : (
           <ChunkedRows
             items={visible}
-            itemEstimate={(group) => (group.rows.length + (group.head ? 1 : 0)) * TRACE_ROW_PX}
+            itemEstimate={(group) => group.rows.reduce((sum, row) => sum + traceRowHeight(row), group.head ? TRACE_ROW_PX : 0)}
             render={(group) => (
               <TraceGroupView
                 key={group.id}

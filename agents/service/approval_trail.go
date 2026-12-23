@@ -4,7 +4,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -33,8 +32,9 @@ const (
 	trailGate         = "gate"
 	trailUser         = "user"
 	trailTimeout      = "timeout"
-	trailAgentAuto    = "agentAuto" // the agent's own auto mode guards its calls
-	trailAgentSelf    = "agentSelf" // the agent ran it without asking
+	trailAgentAuto    = "agentAuto"  // the agent's own auto mode guards its calls
+	trailAgentSelf    = "agentSelf"  // the agent ran it without asking
+	trailUnreadable   = "unreadable" // harness's header could not be read (note: the error)
 
 	trailExecuted = "executed"
 	trailRejected = "rejected"
@@ -74,7 +74,7 @@ func trailFromHeader(h http.Header) *approvalTrail {
 		err = json.Unmarshal(b, out)
 	}
 	if err != nil {
-		return &approvalTrail{Source: trailGate, GateError: fmt.Sprintf("审批经过读不出来：%v", err)}
+		return &approvalTrail{Source: trailUnreadable, Note: err.Error()}
 	}
 	return out
 }

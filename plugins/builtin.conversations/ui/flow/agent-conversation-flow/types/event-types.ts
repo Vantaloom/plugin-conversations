@@ -2,6 +2,7 @@ import type * as React from "react"
 
 import type {
   AgentConversationFlowApprovalRequest,
+  AgentConversationFlowApprovalTrail,
   AgentConversationFlowFile,
   AgentConversationFlowShellMeta,
   AgentConversationFlowToolDiagnostics,
@@ -232,6 +233,8 @@ export type AgentConversationFlowEvent = {
   approvalId?: string
   /** 审批事件：要批的是什么（命令原文、目的）与用户决定时附的话。 */
   approval?: AgentConversationFlowApprovalRequest
+  /** 这次调用是怎么放行或拒绝的（轨迹里命令下面那一行）。 */
+  approvalTrail?: AgentConversationFlowApprovalTrail
   /**
    * 显示层派生（helpers/lead-folding.ts）：这次调用经过用户审批的结果——审批不单独占行，结果标在调用这一行的前面。
    */

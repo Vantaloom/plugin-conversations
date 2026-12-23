@@ -21,7 +21,8 @@ import { useT, useTranslateLabel } from "@vantaloom/plugin-sdk/shared/i18n"
 
 import { TraceGenericDetail } from "./builtin-kinds"
 import { TRACE_SLOTS, type TraceDetailProps } from "./modules/companion-trace/extension-points"
-import { CopyButton } from "./detail-parts"
+import { approvalLine } from "./approval-line"
+import { CopyButton, TraceDetailSection } from "./detail-parts"
 import { MESSAGES, NS } from "./i18n"
 import { inspectionText, TraceInspectView } from "./inspect-view"
 import {
@@ -151,6 +152,17 @@ function TraceDetailHeader({
   )
 }
 
+/** 审批经过的全文（列表里那一行放不下时截断）。 */
+function ApprovalDetail({ row }: { row: TraceRow }) {
+  const _t = useT(NS)
+  const { text, rejected } = approvalLine(row.event, _t)
+  return (
+    <TraceDetailSection label={_t("kind.approval")} copy={text}>
+      <p className={cn("text-body whitespace-pre-wrap [overflow-wrap:anywhere]", rejected ? "text-destructive" : "text-foreground")}>{text}</p>
+    </TraceDetailSection>
+  )
+}
+
 export function TraceDetailPane({
   height,
   onResize,
@@ -199,10 +211,13 @@ export function TraceDetailPane({
           {inspect ? (
             <TraceInspectView event={row.event} />
           ) : (
-            React.createElement(row.entry.detail ?? TraceGenericDetail, {
-              event: row.event,
-              conversationId,
-            })
+            <>
+              {React.createElement(row.entry.detail ?? TraceGenericDetail, {
+                event: row.event,
+                conversationId,
+              })}
+              {row.approval ? <ApprovalDetail row={row} /> : null}
+            </>
           )}
         </div>
         {inspect ? null : (

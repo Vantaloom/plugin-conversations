@@ -3,6 +3,7 @@
 import { type AgentConversationFlowEvent, foldPlans } from "../../builtin.conversations/ui/modules/conversation-flow/api"
 
 import { pickTraceKind, type TraceKindEntry } from "./modules/companion-trace/extension-points"
+import { hasApprovalLine } from "./approval-line"
 import { flattenRoundGroups } from "./round-groups"
 import { t } from "@vantaloom/plugin-sdk/shared/i18n"
 import { NS } from "./i18n"
@@ -15,6 +16,8 @@ export interface TraceRow {
   entry: TraceKindEntry
   status: TraceStatus
   text: string
+  /** 下面还有一行「审批」（approval-line.ts）。 */
+  approval: boolean
 }
 
 export interface TraceGroup {
@@ -59,12 +62,14 @@ export function buildTraceGroups(
   for (const event of foldPlans(flattenRoundGroups(events))) {
     const entry = pickTraceKind(entries, event)
     if (!entry || entry.hidden) continue
+    const status = traceStatus(event)
     const row: TraceRow = {
       id: event.id,
       event,
       entry,
-      status: traceStatus(event),
+      status,
       text: entry.text(event),
+      approval: hasApprovalLine(event, status === "running"),
     }
     if (isRoundHead(event)) {
       groups.push({ id: event.id, head: row, rows: [] })
@@ -213,14 +218,7 @@ export function fullTime(ms: number): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }
 
-/** 用时：320ms / 6.2s / 1m 41s。 */
-export function formatDuration(ms: number): string {
-  if (ms < 1000) return `${Math.round(ms)}ms`
-  if (ms < 60_000) return `${(ms / 1000).toFixed(ms < 10_000 ? 1 : 0)}s`
-  const minutes = Math.floor(ms / 60_000)
-  const seconds = Math.round((ms % 60_000) / 1000)
-  return `${minutes}m ${seconds}s`
-}
+export { formatDuration } from "./duration"
 
 /** 一段多行文字的第一行（行里显示用），去掉 Markdown 的行首记号。 */
 export function firstLine(text: string | undefined): string {
