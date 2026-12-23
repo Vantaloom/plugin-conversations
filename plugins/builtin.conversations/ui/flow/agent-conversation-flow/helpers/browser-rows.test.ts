@@ -12,7 +12,7 @@ import { browserCategoryAction } from "./category-actions-and-height"
 const row = (title: string) => ({ id: "b1", kind: "browser", title }) as unknown as AgentConversationFlowEvent
 
 test("浏览器行：动词换成用户的语言，对象原样", () => {
-  const unreg = registerMessages(NS, MESSAGES, "builtin.conversations")
+  const unreg = registerMessages(NS, MESSAGES)
   setLocale("zh")
   try {
     const cases: Array<[string, string]> = [

@@ -16,7 +16,7 @@ export const inject = ["ui", "backend", "conversations"]
 export const provides = [SESSION_FILES_SERVICE]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.session-files"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   new SessionFilesServiceImpl(ctx)
   // 快照规则（哪些文件进命令快照与 diff）设置页。
   const rulesPage: SettingsPageEntry = {

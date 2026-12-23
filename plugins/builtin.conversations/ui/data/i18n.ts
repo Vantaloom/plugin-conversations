@@ -2,8 +2,6 @@ export const NS = "conversation-data"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "对话",
-    "plugin.summary": "会话列表、对话流和输入框",
     "loading.conversation": "正在读取对话记录…",
     "loading.earlier": "正在加载更早轮次…",
     "loading.list": "正在同步会话列表…",
@@ -28,8 +26,6 @@ export const MESSAGES = {
     "warning.approvalNoteNotDelivered": "决定已生效，但附言没能交给智能体",
   },
   en: {
-    "plugin.name": "Conversations",
-    "plugin.summary": "Conversation list, flow and composer",
     "loading.conversation": "Loading conversation…",
     "loading.earlier": "Loading earlier rounds…",
     "loading.list": "Loading conversations…",

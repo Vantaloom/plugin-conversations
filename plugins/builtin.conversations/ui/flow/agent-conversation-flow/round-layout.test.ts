@@ -7,7 +7,7 @@ import { MESSAGES, NS } from "../i18n"
 import { buildRoundGroups } from "./helpers"
 import { layoutRounds, type RoundLayoutCache } from "./round-layout"
 
-registerMessages(NS, MESSAGES, "builtin.conversations")
+registerMessages(NS, MESSAGES)
 
 type Ev = Parameters<typeof buildRoundGroups>[0][number]
 

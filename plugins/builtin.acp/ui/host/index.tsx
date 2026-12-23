@@ -78,10 +78,10 @@ export const inject = ["ui", "backend", "conversations", "machines"]
 export const provides = [AGENT_RUNTIMES_SERVICE, AGENT_PLUGIN_KIT_SERVICE]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.acp"))
-  ctx.effect(() => registerMessages(FORK_NS, FORK_MESSAGES, "builtin.acp"))
-  ctx.effect(() => registerMessages(LAUNCH_PARAMS_NS, LAUNCH_PARAMS_MESSAGES, "builtin.acp"))
-  ctx.effect(() => registerMessages(IMPORT_SESSIONS_NS, IMPORT_SESSIONS_MESSAGES, "builtin.acp"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
+  ctx.effect(() => registerMessages(FORK_NS, FORK_MESSAGES))
+  ctx.effect(() => registerMessages(LAUNCH_PARAMS_NS, LAUNCH_PARAMS_MESSAGES))
+  ctx.effect(() => registerMessages(IMPORT_SESSIONS_NS, IMPORT_SESSIONS_MESSAGES))
   new LiveAgentRuntimesService(ctx)
   new AgentPluginKitService(ctx)
   ctx.ui.override<AgentRuntimeItemsProps>(CONVERSATION_LIST_SEAMS.agentRuntimeItems, AcpRuntimeItems)

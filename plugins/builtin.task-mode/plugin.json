@@ -3,6 +3,13 @@
   "name": "任务模式",
   "summary": "让智能体按计划和验收表做事",
   "description": "智能体先写计划和验收表，再逐条完成，没做完会接着做。",
+  "translations": {
+    "en": {
+      "name": "Task mode",
+      "summary": "Agents work from a plan and a checklist",
+      "description": "The agent writes a plan and a checklist first, then works through them item by item and carries on until all are done."
+    }
+  },
   "locked": false,
   "defaultEnabled": true,
   "program": "conversations",

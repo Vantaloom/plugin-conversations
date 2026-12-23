@@ -16,7 +16,7 @@ import { ConversationTimeline } from "./timeline"
 export const inject = ["ui", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversation-timeline"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.contributeSlot<FlowOverlayContext>(CONVERSATION_SLOTS.flowOverlay, {
     id: "timeline",
     order: 10,

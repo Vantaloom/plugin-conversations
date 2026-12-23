@@ -50,6 +50,6 @@ export const TOOL_FLOW_ROWS: FlowRowEntry[] = [
 export const inject = ["ui"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   for (const row of TOOL_FLOW_ROWS) ctx.ui.contribute<FlowRowEntry>(FLOW_ROWS, row)
 }

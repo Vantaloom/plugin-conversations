@@ -9,6 +9,13 @@
   "category": "chat",
   "summary": "和智能体对话",
   "description": "会话、对话流、输入框和智能体宿主，以及工程、任务模式、临时会话、收件箱等。智能体各自是单独的插件，装上后在这里使用。",
+  "translations": {
+    "en": {
+      "name": "Conversations",
+      "summary": "Talk to agents",
+      "description": "Conversations, their flow, the composer and the agent host, with projects, task mode, temporary conversations, the inbox and more. Each agent is a plugin of its own; once installed, you use it here."
+    }
+  },
   "permissions": [
     "filesystem",
     "network",

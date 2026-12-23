@@ -3,6 +3,13 @@
   "name": "时间轴",
   "summary": "对话右侧的轮次时间轴",
   "description": "对话右侧的时间轴，点一下跳到那一轮。",
+  "translations": {
+    "en": {
+      "name": "Timeline",
+      "summary": "The turns of a conversation at a glance",
+      "description": "The timeline to the right of a conversation. Click a mark to jump to that turn."
+    }
+  },
   "locked": false,
   "defaultEnabled": true,
   "frontend": {

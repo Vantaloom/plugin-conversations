@@ -2,8 +2,6 @@ export const NS = "temporary-conversations"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "临时会话",
-    "plugin.summary": "一段时间不用就自动清理的会话",
     "category.label": "临时会话",
     "action.newTemporary": "新建临时会话",
     "action.makePermanent": "转为正式会话",
@@ -31,8 +29,6 @@ export const MESSAGES = {
     "error.range": "{field}：{min}–{max}",
   },
   en: {
-    "plugin.name": "Temporary conversations",
-    "plugin.summary": "Conversations that clean themselves up",
     "category.label": "Temporary",
     "action.newTemporary": "New temporary conversation",
     "action.makePermanent": "Make permanent",

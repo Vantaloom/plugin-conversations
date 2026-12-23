@@ -16,7 +16,7 @@ import { PRESET_ROUTE_PREFIX, PresetGalleryPage, presetRoute } from "./page"
 export const inject = ["ui", "shell", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.acp"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.contributeSlot(CONVERSATION_LIST_SLOTS.conversationsHeaderActions, {
     id: "agent-presets",
     order: 10,

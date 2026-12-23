@@ -3,7 +3,6 @@
 import type { Context } from "@vantaloom/workbench-kernel"
 
 import "./conversation.css"
-import * as backendNames from "./backend-names"
 import * as data from "./data/index"
 import * as list from "./list/index"
 import * as view from "./view/index"
@@ -24,7 +23,6 @@ import * as chatCard from "./chat-card/index"
 export const provides = [...data.provides]
 
 export function apply(ctx: Context): void {
-  ctx.plugin(backendNames)
   ctx.plugin(data)
   ctx.plugin(list)
   ctx.plugin(view)

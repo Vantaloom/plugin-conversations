@@ -39,7 +39,7 @@ test("工具行：反思中黄、取消红、放行平常加勾", () => {
 })
 
 test("状态行：反思中的调用压过别的阶段，写「正在反思 <命令>」", () => {
-  const unreg = registerMessages(NS, MESSAGES, "builtin.conversations")
+  const unreg = registerMessages(NS, MESSAGES)
   setLocale("zh")
   try {
     const events = [

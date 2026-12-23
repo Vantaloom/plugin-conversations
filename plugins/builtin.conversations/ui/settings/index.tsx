@@ -39,7 +39,7 @@ function SidebarConversationSettingsMenuItem({
 export const inject = ["ui", "shell", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.on(CONVERSATION_SETTINGS_EVENTS.open, (conversationId, section) => openConversationSettings(conversationId, section ?? null))
   ctx.on(CONVERSATION_SETTINGS_EVENTS.close, () => closeConversationSettings())
   // 插件停用时弹窗跟着关（状态只在这个插件里，不留给下次启用）。

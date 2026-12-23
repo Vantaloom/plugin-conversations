@@ -10,7 +10,7 @@ import { compactPathListTitle, parseMachineAddress } from "./path-title"
 import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
 import { MESSAGES, NS } from "../i18n"
 
-registerMessages(NS, MESSAGES, "builtin.conversations")
+registerMessages(NS, MESSAGES)
 
 test("单个 machine:// 文件地址：父目录 + 文件名，原文进 full", () => {
   const title =

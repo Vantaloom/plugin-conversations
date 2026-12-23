@@ -3,6 +3,13 @@
   "name": "产物",
   "summary": "智能体交付的文件",
   "description": "智能体用来交付文件的工具，交付的文件显示在对话里。",
+  "translations": {
+    "en": {
+      "name": "Artifacts",
+      "summary": "Files agents deliver",
+      "description": "The tool agents deliver files with. Delivered files show up in the conversation."
+    }
+  },
   "locked": false,
   "defaultEnabled": true,
   "program": "conversations",

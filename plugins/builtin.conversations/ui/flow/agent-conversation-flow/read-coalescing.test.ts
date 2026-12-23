@@ -10,7 +10,7 @@ import {
 } from "./helpers"
 import type { AgentConversationFlowEvent } from "./types"
 
-registerMessages(NS, MESSAGES, "builtin.conversations")
+registerMessages(NS, MESSAGES)
 
 test("mergeConsecutiveReadEvents coalesces adjacent file-read events onto the first entry", () => {
   const events: AgentConversationFlowEvent[] = [

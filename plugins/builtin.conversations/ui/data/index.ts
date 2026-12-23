@@ -79,7 +79,7 @@ export const inject = ["shell", "ui", "backend", "machines"]
 export const provides = [CONVERSATIONS_SERVICE]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   new LiveConversationService(ctx)
   ctx.plugin(composerModelsPlugin)
   for (const effort of EFFORTS) ctx.ui.contribute<ComposerOptionEntry>(CONVERSATION_LISTS.efforts, effort)

@@ -15,7 +15,7 @@ import {
 } from "../../../../builtin.conversations/ui/modules/conversation-settings/api"
 import { CONVERSATION_SETTINGS_EVENTS } from "../../../../builtin.conversations/ui/modules/conversation-settings/extension-points"
 import { SETTINGS_DIALOG_IDS, SETTINGS_EVENTS } from "@vantaloom/plugin-sdk/plugins/settings/extension-points"
-import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
+import { useT, useTranslateLabel } from "@vantaloom/plugin-sdk/shared/i18n"
 
 import { type AgentRuntime, RuntimeBrandIcon } from "../../modules/acp/api"
 import { NS } from "./i18n"
@@ -55,6 +55,7 @@ function AdapterMountView({
   onOpenGlobalAdapterSettings: () => void
 }) {
   const _t = useT(NS)
+  const tl = useTranslateLabel()
   const rt = runtimes.find((r) => r.id === audit.runtimeId)
   const baseRt = runtimes.find((r) => r.id === audit.baseRuntimeId)
   const pluginRecord = managedPlugins.find((p) => p.id === audit.adapterPluginId)
@@ -108,7 +109,7 @@ function AdapterMountView({
               className="size-4 shrink-0"
             />
             <span className="truncate text-body font-medium text-foreground">
-              {pluginRecord?.name ?? `ACP · ${audit.baseRuntimeId}`}
+              {pluginRecord ? tl(pluginRecord.name) : `ACP · ${audit.baseRuntimeId}`}
             </span>
           </div>
           {!pluginEnabled ? (

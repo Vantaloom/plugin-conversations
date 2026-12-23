@@ -3,6 +3,13 @@
   "name": "会话调度",
   "summary": "会话之间派活与协作",
   "description": "让智能体给别的会话派活、等结果，也能跨机器。",
+  "translations": {
+    "en": {
+      "name": "Orchestration",
+      "summary": "Conversations hand work to each other",
+      "description": "Lets agents give work to other conversations and wait for the result, on other machines too."
+    }
+  },
   "locked": true,
   "defaultEnabled": true,
   "program": "conversations",

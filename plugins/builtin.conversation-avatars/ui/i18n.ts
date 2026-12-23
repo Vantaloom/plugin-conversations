@@ -2,8 +2,6 @@ export const NS = "conversation-avatars"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "会话头像",
-    "plugin.summary": "每个会话一个几何头像",
     "glyph.ringCore": "环核",
     "glyph.diamond": "方菱",
     "glyph.triCore": "三角核",
@@ -17,8 +15,6 @@ export const MESSAGES = {
     "glyph.triDiamond": "三菱",
   },
   en: {
-    "plugin.name": "Avatars",
-    "plugin.summary": "A geometric avatar for every conversation",
     "glyph.ringCore": "Ring",
     "glyph.diamond": "Diamond",
     "glyph.triCore": "Triangle",

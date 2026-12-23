@@ -3,6 +3,13 @@
   "name": "工程",
   "summary": "把会话归到工程里",
   "description": "新建工程、在工程里新建会话，给工程设置共用的文件夹和说明。",
+  "translations": {
+    "en": {
+      "name": "Projects",
+      "summary": "Group conversations into projects",
+      "description": "Create projects, start conversations in them, and give a project shared folders and instructions."
+    }
+  },
   "locked": false,
   "defaultEnabled": true,
   "program": "conversations",

@@ -3,6 +3,13 @@
   "name": "临时会话",
   "summary": "一段时间不用就自动清理的会话",
   "description": "新建临时会话，在列表里单独一栏。超过设定天数没有新消息就清理。",
+  "translations": {
+    "en": {
+      "name": "Temporary conversations",
+      "summary": "Conversations that are cleared after a while",
+      "description": "Temporary conversations have their own section in the list. They are cleared after the set number of days without a new message."
+    }
+  },
   "locked": false,
   "defaultEnabled": true,
   "program": "conversations",

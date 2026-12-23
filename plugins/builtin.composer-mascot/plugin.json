@@ -3,6 +3,13 @@
   "name": "桌宠",
   "summary": "输入框角上的桌宠",
   "description": "输入框角上的桌宠，点它会动一下。",
+  "translations": {
+    "en": {
+      "name": "Mascot",
+      "summary": "A mascot on the composer",
+      "description": "A mascot on the corner of the composer. Click it and it moves."
+    }
+  },
   "locked": false,
   "defaultEnabled": true,
   "frontend": {

@@ -3,6 +3,13 @@
   "name": "智能体宿主",
   "summary": "运行和管理各个智能体",
   "description": "运行各个智能体，管理它们的连接方式、模型和启动参数，还有子代理和后台命令。智能体本身是单独的插件。",
+  "translations": {
+    "en": {
+      "name": "Agent host",
+      "summary": "Runs and manages agents",
+      "description": "Runs the agents and manages how they connect, their models and launch options, their subagents and background commands. The agents themselves are separate plugins."
+    }
+  },
   "hasSettings": true,
   "locked": false,
   "defaultEnabled": true,

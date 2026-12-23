@@ -26,7 +26,7 @@ import { MESSAGES, NS } from "./i18n"
 export const inject = ["ui", "backend", "tabs"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.acp"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   const client = new AgentProcessClient(ctx)
   const taskClient = new AgentTaskClient(ctx)
   const store = new AgentProcessStore()

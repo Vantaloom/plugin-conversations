@@ -25,7 +25,7 @@ import { ProjectsInnerPanel } from "./projects-panel"
 export const inject = ["ui", "shell", "conversations", "tabs", "machines"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.contribute(DROP_TARGETS, folderTreeDropTarget("conversations"))
 
   // 顶栏搜索框里的「会话」：按标题找（含子会话）；没输入时给最近的几个

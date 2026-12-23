@@ -3,6 +3,13 @@
   "name": "工具总线",
   "summary": "把各插件的工具交给智能体",
   "description": "收集各插件提供的工具，按智能体的设置交给它们使用，并处理调用前的确认。",
+  "translations": {
+    "en": {
+      "name": "Tool bus",
+      "summary": "Hands the tools of all plugins to agents",
+      "description": "Collects the tools plugins offer, hands them to agents according to each agent's settings, and handles confirmation before a call."
+    }
+  },
   "locked": true,
   "defaultEnabled": true,
   "program": "conversations",

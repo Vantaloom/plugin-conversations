@@ -2,8 +2,6 @@ export const NS = "task-mode"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "任务模式",
-    "plugin.summary": "让智能体按计划和验收表做事",
     "tab.title": "计划",
     "tab.keywords": "plan goal should 任务 计划 目标 验证",
     "tab.desc": "查看当前会话的总体框架、共同决策与 should 验证目标表",
@@ -53,8 +51,6 @@ export const MESSAGES = {
     "meta.autoContinueRuns": "已续跑 {count} 轮",
   },
   en: {
-    "plugin.name": "Task mode",
-    "plugin.summary": "Agents work from a plan and a checklist",
     "tab.title": "Plan",
     "tab.keywords": "plan goal should task verification",
     "tab.desc": "View this conversation's overall framework, joint decisions, and should verification table",

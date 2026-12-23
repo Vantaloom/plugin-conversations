@@ -14,7 +14,7 @@ import {
 import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
 import { MESSAGES, NS } from "../i18n"
 
-registerMessages(NS, MESSAGES, "builtin.conversations")
+registerMessages(NS, MESSAGES)
 
 test("结构化状态码优先，文案兜底", () => {
   assert.equal(retryHTTPStatus(403, "chat stream failed: HTTP 502: x"), 403)

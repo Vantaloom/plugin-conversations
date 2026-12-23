@@ -7,12 +7,12 @@ import {
   settingsPagesList,
   type SettingsPageEntry,
 } from "@vantaloom/plugin-sdk/plugins/settings/extension-points"
-import { registerMessages, t } from "@vantaloom/plugin-sdk/shared/i18n"
+import { t } from "@vantaloom/plugin-sdk/shared/i18n"
 
 import { AcpAdapterSettingsPage } from "./adapter-settings-page"
 import { getAcpRuntimeIconComponent } from "./brand-icons"
 import { ACP_AGENT_KINDS, type AcpAgentKindEntry } from "../modules/acp/extension-points"
-import { MESSAGES, NS } from "./i18n"
+import { NS } from "./i18n"
 
 export interface AcpAgentPluginInit extends Omit<AcpAgentKindEntry, "id"> {
   id?: string
@@ -65,30 +65,14 @@ export function registerAcpAgentKindAndSettings(
 
 export function createAcpAgentPlugin(init: AcpAgentPluginInit): PluginDescriptor {
   const IconComp = init.brandIcon ?? getAcpRuntimeIconComponent(init.runtimeId)
-  const zhSummary = MESSAGES.zh["adapter.summary"].replace("{name}", init.defaultName)
-  const enSummary = MESSAGES.en["adapter.summary"].replace("{name}", init.defaultName)
-  const pluginMessages = {
-    zh: {
-      "plugin.name": `ACP · ${init.defaultName}`,
-      "plugin.summary": zhSummary,
-      "page.summary": zhSummary,
-    },
-    en: {
-      "plugin.name": `ACP · ${init.defaultName}`,
-      "plugin.summary": enSummary,
-      "page.summary": enSummary,
-    },
-  }
   return {
     id: init.pluginId,
-    name: `ACP · ${init.defaultName}`,
-    summary: zhSummary,
+    name: init.defaultName,
     icon: IconComp,
     category: "builtin",
     defaultEnabled: init.defaultEnabled ?? true,
     inject: ["ui", "agentRuntimes"],
     apply(ctx) {
-      ctx.effect(() => registerMessages(`${NS}:${init.pluginId}`, pluginMessages, init.pluginId))
       registerAcpAgentKindAndSettings(ctx, init)
     },
   }

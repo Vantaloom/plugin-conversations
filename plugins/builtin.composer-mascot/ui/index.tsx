@@ -13,7 +13,7 @@ import { NS } from "./i18n"
 export const inject = ["ui"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.composer-mascot"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.contributeSlot<ComposerSlotContext>(CONVERSATION_SLOTS.composerCorner, {
     id: "mascot",
     order: 10,

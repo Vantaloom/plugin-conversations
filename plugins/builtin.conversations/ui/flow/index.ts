@@ -30,7 +30,7 @@ import { NS } from "./i18n"
 export const inject = ["ui"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.defineSeam(CONVERSATION_SEAMS.flow, AgentConversationFlow)
   ctx.ui.defineSeam(CONVERSATION_SEAMS.row, FlowRowDispatcher)
   // 结构性的几种行（领域行在 flow-rows-* 插件里）

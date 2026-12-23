@@ -38,7 +38,7 @@ export const PLAN_FLOW_ROWS: FlowRowEntry[] = [
 export const inject = ["ui"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   for (const row of PLAN_FLOW_ROWS) ctx.ui.contribute<FlowRowEntry>(FLOW_ROWS, row)
   ctx.ui.contributeSlot<RoundHeadContext>(FLOW_SLOTS.roundHeadInline, {
     id: "plan",

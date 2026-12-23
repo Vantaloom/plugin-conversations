@@ -36,7 +36,7 @@ import { RequestFocus } from "./request-focus"
 export const inject = ["ui", "conversations", "backend"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.contribute<InputRequestSource>(
     INPUT_REQUEST_LISTS.sources,
     createCommandApprovalSource((conversationId, approvalId, decision, note) =>

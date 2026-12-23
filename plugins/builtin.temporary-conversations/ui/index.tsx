@@ -31,7 +31,7 @@ const PLUGIN_ID = "builtin.temporary-conversations"
 export const inject = ["ui", "backend", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, PLUGIN_ID))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   const client = new TemporarySettingsClient(ctx)
   const store = new TemporaryStore(ctx, client)
 

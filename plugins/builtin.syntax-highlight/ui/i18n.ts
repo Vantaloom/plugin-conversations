@@ -2,8 +2,6 @@ export const NS = "syntax-highlight"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "语法高亮",
-    "plugin.summary": "给代码上色，可以换主题",
     "page.title": "代码语法高亮",
     "page.desc": "统一驱动文件阅读器、Git 逐行对比与对话代码块的全文件语法着色及配色主题。",
     "section.theme": "配色主题",
@@ -33,8 +31,6 @@ export const MESSAGES = {
     "toast.resetCustom": "已恢复默认织影语法色板",
   },
   en: {
-    "plugin.name": "Syntax highlighting",
-    "plugin.summary": "Colours code, with themes to choose from",
     "page.title": "Syntax Highlighting",
     "page.desc": "Powers full-file syntax coloring and paired light/dark palettes across File Viewer, Diff Viewer, and chat code blocks.",
     "section.theme": "Syntax Theme",

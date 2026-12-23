@@ -3,7 +3,6 @@ export const NS = "acp"
 export const MESSAGES = {
   zh: {
     "plugin.name": "智能体宿主",
-    "plugin.summary": "运行和管理各个智能体",
     "adapter.summary": "{name} 适配器设置",
     "runtime.notInstalled": "未安装",
     "runtime.installed": "已就绪",
@@ -226,7 +225,6 @@ export const MESSAGES = {
   },
   en: {
     "plugin.name": "Agent host",
-    "plugin.summary": "Runs and manages agents",
     "adapter.summary": "{name} adapter settings",
     "runtime.notInstalled": "Not installed",
     "runtime.installed": "Ready",

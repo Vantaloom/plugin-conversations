@@ -28,7 +28,7 @@ const PLUGIN_ID = "builtin.task-mode"
 export const inject = ["ui", "tabs", "backend", "conversations", "agentRuntimes"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, PLUGIN_ID))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   const store = new TaskModeStore(ctx)
   ctx.effect(() => store.start(), "task-mode.topic")
 

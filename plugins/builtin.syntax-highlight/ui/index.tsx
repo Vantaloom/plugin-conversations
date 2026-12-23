@@ -21,7 +21,7 @@ export const inject = ["ui", "backend", "shell", "uiState"]
 export const provides = [SYNTAX_HIGHLIGHT_SERVICE]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, SYNTAX_HIGHLIGHT_PLUGIN_ID))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   new SyntaxThemeService(ctx)
 
   const pageSpec: SettingsPageEntry = {

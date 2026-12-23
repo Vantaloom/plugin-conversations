@@ -14,7 +14,7 @@ import { StoragePage } from "./storage-page"
 export const inject = ["ui", "backend", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   const client = new StorageClient(ctx)
   const page: SettingsPageEntry = {
     id: "storage",

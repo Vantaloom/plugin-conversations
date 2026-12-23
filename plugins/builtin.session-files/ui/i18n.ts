@@ -2,8 +2,6 @@ export const NS = "session-files"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "会话文件夹",
-    "plugin.summary": "附件、草稿和文件历史",
     "rules.title": "快照规则",
     "rules.description": "哪些文件进命令快照与 diff",
     "rules.loading": "读取规则…",
@@ -26,8 +24,6 @@ export const MESSAGES = {
     "preview.failed": "读取「{name}」的预览失败：{error}",
   },
   en: {
-    "plugin.name": "Conversation folders",
-    "plugin.summary": "Attachments, drafts and file history",
     "rules.title": "Snapshot rules",
     "rules.description": "Which files go into command snapshots and diffs",
     "rules.loading": "Loading rules…",

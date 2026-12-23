@@ -3,6 +3,13 @@
   "name": "语法高亮",
   "summary": "给代码上色，可以换主题",
   "description": "给对话和文件里的代码上色，浅色和深色各选一套主题。",
+  "translations": {
+    "en": {
+      "name": "Syntax highlighting",
+      "summary": "Colours code, with themes to choose from",
+      "description": "Colours the code in conversations and files, with one theme for light and one for dark."
+    }
+  },
   "locked": false,
   "defaultEnabled": true,
   "frontend": {

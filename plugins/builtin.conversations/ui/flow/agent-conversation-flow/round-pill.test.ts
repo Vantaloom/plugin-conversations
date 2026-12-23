@@ -16,7 +16,7 @@ import {
 import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
 import { MESSAGES, NS } from "../i18n"
 
-registerMessages(NS, MESSAGES, "builtin.conversations")
+registerMessages(NS, MESSAGES)
 
 const RUN_A = "run-20260101120000-aabbccdd"
 const RUN_B = "run-20260101120500-00112233"

@@ -26,7 +26,7 @@ const ELICITING_TOOLS = new Set(["ask_user", "askuserquestion", "request_user_in
 export const inject = ["ui", "backend", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   const client = new QuestionClient(ctx)
   ctx.ui.contribute<InputRequestSource>(INPUT_REQUEST_LISTS.sources, createQuestionSource(client))
   // 提问工具这次调用本身不另占一行：问题与回答由下面的提问行展示（轨迹里照常能看到调用）。

@@ -3,6 +3,13 @@
   "name": "收件箱",
   "summary": "等你处理的事都在这里",
   "description": "把各个会话里等你确认、回答的事收到一处，输入框上方也会提示别的会话有新消息。",
+  "translations": {
+    "en": {
+      "name": "Inbox",
+      "summary": "Everything waiting for you",
+      "description": "Gathers what waits for your confirmation or answer in all conversations, and tells you above the composer when another conversation has news."
+    }
+  },
   "locked": false,
   "defaultEnabled": true,
   "frontend": {

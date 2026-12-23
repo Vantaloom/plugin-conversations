@@ -14,7 +14,7 @@ import { MESSAGES, NS } from "./i18n"
 export const inject = ["ui", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.inbox"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.contributeSlot<FlowFooterContext>(CONVERSATION_SLOTS.flowFooter, {
     id: "inbox",
     order: 10,

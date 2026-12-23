@@ -105,7 +105,7 @@ function ConversationFlowTabView({ tab, groupId }: TabRenderProps) {
 export const inject = ["ui", "shell", "tabs", "conversations", "shellLayout", "machines"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.defineSeam(CONVERSATION_SEAMS.view, DefaultConversationView)
   ctx.on("backend/account-switched", (_next, prev) => {
     clearComposerSessionEphemeral()

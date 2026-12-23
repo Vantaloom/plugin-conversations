@@ -18,7 +18,7 @@ import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
 export const inject = ["shell", "ui", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.companion-trace"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.defineSeam(TRACE_PANEL_SEAM, TraceCompanionPanel)
   for (const entry of BUILTIN_TRACE_KINDS) ctx.ui.contribute<TraceKindEntry>(TRACE_KINDS, entry)
   ctx.shell.registerCompanionItem({

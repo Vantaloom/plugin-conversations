@@ -36,7 +36,7 @@ import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
 export const inject = ["ui", "shell", "conversations", "tabs"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.defineSeam(CONVERSATION_SEAMS.header, DefaultConversationHeader)
   ctx.ui.defineSeam(CONVERSATION_SEAMS.title, TitleEditor)
 

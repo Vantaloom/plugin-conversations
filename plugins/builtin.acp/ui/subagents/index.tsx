@@ -23,7 +23,7 @@ import { SUBAGENT_TRACE_KIND } from "./subagent-trace"
 export const inject = ["ui", "shell", "tabs"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.acp"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   const store = new SubagentPanelStore()
   ctx.ui.contribute<FlowRowEntry>(FLOW_ROWS, {
     id: "subagent",

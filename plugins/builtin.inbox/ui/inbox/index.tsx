@@ -18,7 +18,7 @@ import { INBOX_UI_STATE } from "./ui-state"
 export const inject = ["ui", "shell", "conversations", "uiState"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.inbox"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   const state = new InboxState(ctx.uiState.use(INBOX_UI_STATE))
   ctx.effect(() => () => state.dispose(), "inbox.persisted")
   ctx.effect(() => () => state.setOpen(false), "inbox.close-on-dispose")

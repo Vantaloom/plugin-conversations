@@ -23,7 +23,7 @@ function SettingsAwareComposer(props: AgentInputComposerProps) {
 export const inject = ["ui", "coreSettings"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.defineSeam(CONVERSATION_SEAMS.composer, SettingsAwareComposer)
   ctx.ui.contribute(DROP_TARGETS, composerDropTarget(ctx))
 }

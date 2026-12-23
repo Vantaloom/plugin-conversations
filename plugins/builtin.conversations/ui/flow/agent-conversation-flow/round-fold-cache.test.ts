@@ -5,7 +5,7 @@ import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
 import { MESSAGES, NS } from "../i18n"
 import { buildRoundGroups } from "./helpers"
 
-registerMessages(NS, MESSAGES, "builtin.conversations")
+registerMessages(NS, MESSAGES)
 
 type Ev = Parameters<typeof buildRoundGroups>[0][number]
 

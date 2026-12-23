@@ -17,7 +17,7 @@ import { NS } from "./i18n"
 export const inject = ["ui"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversation-avatars"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.contribute<ConversationIdentityEntry>(CONVERSATION_LISTS.identity, {
     id: "geometric-avatars",
     order: 100,

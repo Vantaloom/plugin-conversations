@@ -2,8 +2,6 @@ export const NS = "projects"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "工程",
-    "plugin.summary": "把会话归到工程里",
     "action.newProject": "新建工程",
     "action.newSession": "在工程里新建会话",
     "action.settings": "工程设置",
@@ -54,8 +52,6 @@ export const MESSAGES = {
     "session.failed": "在工程里新建会话失败：{reason}",
   },
   en: {
-    "plugin.name": "Projects",
-    "plugin.summary": "Group conversations into projects",
     "action.newProject": "New project",
     "action.newSession": "New session in project",
     "action.settings": "Project settings",

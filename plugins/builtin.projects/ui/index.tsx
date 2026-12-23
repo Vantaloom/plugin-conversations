@@ -36,7 +36,7 @@ export const inject = ["ui", "shell", "backend", "conversations", "machines"]
 export const provides = ["projects"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, PLUGIN_ID))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   new ProjectsStore(ctx)
   // 插件停用时弹窗跟着关。
   ctx.effect(() => () => closeProjectDialogs())

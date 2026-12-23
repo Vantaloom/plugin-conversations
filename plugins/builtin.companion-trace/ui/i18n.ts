@@ -2,8 +2,6 @@ export const NS = "companion-trace"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "轨迹",
-    "plugin.summary": "对话里的每一次工具调用",
     "title": "轨迹",
     "field.title": "标题",
     "field.details": "详情",
@@ -151,8 +149,6 @@ export const MESSAGES = {
     "empty.openConversation": "打开一个对话，这里会列出它的每一次工具调用。",
   },
   en: {
-    "plugin.name": "Trace",
-    "plugin.summary": "Every tool call in a conversation",
     "title": "Trace",
     "field.title": "Title",
     "field.details": "Details",

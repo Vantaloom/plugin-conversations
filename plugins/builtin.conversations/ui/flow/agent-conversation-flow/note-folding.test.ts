@@ -5,7 +5,7 @@ import { isBackgroundWakeNote } from "./note-folding"
 import { registerMessages } from "@vantaloom/plugin-sdk/shared/i18n"
 import { MESSAGES, NS } from "../i18n"
 
-registerMessages(NS, MESSAGES, "builtin.conversations")
+registerMessages(NS, MESSAGES)
 
 type FlowEvent = {
   id: string

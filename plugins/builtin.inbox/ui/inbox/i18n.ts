@@ -2,8 +2,6 @@ export const NS = "inbox"
 
 export const MESSAGES = {
   zh: {
-    "plugin.name": "收件箱",
-    "plugin.summary": "等你处理的事都在这里",
     "trigger.label": "收件箱",
     "trigger.unread": "{count} 条未读",
     "panel.title": "收件箱",
@@ -23,8 +21,6 @@ export const MESSAGES = {
     "age.days": "{n} 天",
   },
   en: {
-    "plugin.name": "Inbox",
-    "plugin.summary": "Everything waiting for you",
     "trigger.label": "Inbox",
     "trigger.unread": "{count, plural, one {# unread} other {# unread}}",
     "panel.title": "Inbox",

@@ -13,7 +13,7 @@ import { MESSAGES, NS } from "./i18n"
 export const inject = ["shell", "ui", "conversations"]
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => registerMessages(NS, MESSAGES, "builtin.conversations"))
+  ctx.effect(() => registerMessages(NS, MESSAGES))
   ctx.ui.defineSeam(CHAT_PANEL_SEAM, ChatCompanionPanel)
   ctx.shell.registerCompanionItem({
     id: "chat",
