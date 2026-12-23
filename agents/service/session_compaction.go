@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 
 	"strings"
 	"time"
@@ -298,7 +299,14 @@ func (h *Handler) CompactSession(
 		}
 	}
 
+	// A runtime can finish its own compaction while the guardian waits for
+	// the turn to end. Only automatic requests carry a measurement time.
+	measured, _ := strconv.ParseInt(req.Header().Get("Vantaloom-Usage-Measured-At"), 10, 64)
 	sess.mu.Lock()
+	if measured > 0 && sess.guardianCompactedAt >= measured {
+		sess.mu.Unlock()
+		return connect.NewResponse(&acphostv1.CompactSessionResponse{ConversationId: convID, Compacted: true}), nil
+	}
 	if sess.activeTurn != nil || sess.compacting {
 		sess.mu.Unlock()
 		busy := connect.NewError(connect.CodeFailedPrecondition, errors.New("会话正在运行中，请等待本轮完成后再压缩上下文"))

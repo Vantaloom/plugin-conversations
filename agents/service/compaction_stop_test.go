@@ -177,3 +177,30 @@ func TestBusyCompactionHasRetryReason(t *testing.T) {
 		t.Fatalf("missing session-busy reason: %v", err)
 	}
 }
+
+func TestGuardianSkipsMeasurementAlreadyCompactedByRuntime(t *testing.T) {
+	h, _, _, cleanup := setupTestHost(t)
+	defer cleanup()
+	sess := fakeLiveSession(h, "native", false)
+	sess.guardianCompactedAt = 2000
+	sess.compacting = true
+	for _, tc := range []struct {
+		when    string
+		already bool
+	}{
+		{"1000", true}, {"2000", true}, {"2001", false}, {"", false}, {"invalid", false},
+	} {
+		request := connect.NewRequest(&acphostv1.CompactSessionRequest{ConversationId: "native"})
+		if tc.when != "" {
+			request.Header().Set("Vantaloom-Usage-Measured-At", tc.when)
+		}
+		response, err := h.CompactSession(t.Context(), request)
+		if tc.already {
+			if err != nil || !response.Msg.GetCompacted() || response.Msg.GetPostTokens() != 0 {
+				t.Fatalf("stale measurement %s: %v %v", tc.when, response, err)
+			}
+		} else if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+			t.Fatalf("new/manual request %s was lost", tc.when)
+		}
+	}
+}
