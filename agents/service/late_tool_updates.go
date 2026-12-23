@@ -90,12 +90,15 @@ func (s *managedACPSession) patchLateToolUpdate(tc *trackedToolEvent, u acp.Norm
 	}
 	evID, title, storedInput := tc.eventID, tc.title, tc.rawInput
 	final := status == "done" || status == "failed"
+	// The turn is over and its mode with it: only what was noted for the call itself.
+	tc.trail = s.rowTrail(tc.trail, u.ToolCallID, tc.toolName, storedInput, "", assim, false)
+	trail := tc.trail
 	if final {
 		delete(s.closedTools, u.ToolCallID)
 	}
 	s.mu.Unlock()
 
-	payloadJSON := assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackModeLabel(s.trackMode), storedInput)
+	payloadJSON := withApprovalTrail(assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackModeLabel(s.trackMode), storedInput), trail)
 	patch := &conversationsv1.PatchConversationEventRequest{
 		ConversationId: s.conversationID,
 		EventId:        evID,

@@ -171,7 +171,7 @@ func (v *vtlLoopbackHandler) StreamWriteVtlFS(ctx context.Context, tc acp.ToolCa
 
 	finishErr := func(err error) (acp.VtlFSWriteResponse, error) {
 		txt := err.Error()
-		h.finalizeVtlTimelineEvent(tc.ConversationID, roundID, evID, callID, toolName, argStr, runtimeID, trackLbl, localPrimary, localRoots, profile, startedAt, startedMs, txt, true, nil)
+		h.finalizeVtlTimelineEvent(tc.ConversationID, roundID, evID, callID, toolName, argStr, runtimeID, trackLbl, localPrimary, localRoots, profile, startedAt, startedMs, txt, true, nil, nil)
 		return acp.VtlFSWriteResponse{ContentText: txt, IsError: true}, nil
 	}
 
@@ -264,7 +264,7 @@ func (v *vtlLoopbackHandler) StreamWriteVtlFS(ctx context.Context, tc acp.ToolCa
 		},
 	}
 	contentText := fmt.Sprintf("wrote %d bytes (sha256=%s) to %s", commitRes.Msg.GetSizeBytes(), commitRes.Msg.GetSha256Hex(), dispPath)
-	h.finalizeVtlTimelineEvent(tc.ConversationID, roundID, evID, callID, toolName, argStr, runtimeID, trackLbl, localPrimary, localRoots, profile, startedAt, startedMs, contentText, false, protoChanges)
+	h.finalizeVtlTimelineEvent(tc.ConversationID, roundID, evID, callID, toolName, argStr, runtimeID, trackLbl, localPrimary, localRoots, profile, startedAt, startedMs, contentText, false, protoChanges, nil)
 
 	return acp.VtlFSWriteResponse{
 		ContentText: contentText,

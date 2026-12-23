@@ -115,12 +115,41 @@ func matchesToolPatternWithAliases(pattern, toolName string) bool {
 }
 
 func (h *Handler) evaluateToolPolicy(_ context.Context, def harness.ToolDefinition, req harness.InvokeRequest) (security.Decision, string) {
+	v := h.toolPolicy(def, req)
+	return v.decision, v.reason
+}
+
+// policyVerdict: source and note say what settled it (approval_trail.go); no source = nothing worth telling, or the
+// question goes on to the gate.
+type policyVerdict struct {
+	decision security.Decision
+	reason   string
+	source   string
+	note     string
+}
+
+func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeRequest) policyVerdict {
 	pol, _ := h.policyStore.Get()
 	argStr := string(req.Arguments)
 	selfID := h.selfNodeID()
 	targetTool := def.Name
 	if strings.TrimSpace(targetTool) == "" {
 		targetTool = req.ToolName
+	}
+	// byAction applies a policy action; an 「始终允许」 given earlier answers "ask".
+	byAction := func(action, reason, source, note string) policyVerdict {
+		switch strings.ToLower(strings.TrimSpace(action)) {
+		case "allow":
+			return policyVerdict{security.DecisionAllow, reason, source, note}
+		case "ask":
+			if h.grants != nil && grantedAlready(h.grants, req, def, selfID) {
+				return policyVerdict{security.DecisionAllow, reason, trailGranted, ""}
+			}
+			return policyVerdict{decision: security.DecisionAskOnce, reason: reason}
+		default:
+			// "deny", and FAIL-CLOSED on unknown or empty policy action strings!
+			return policyVerdict{security.DecisionDeny, reason, source, note}
+		}
 	}
 
 	for _, rule := range pol.Rules {
@@ -131,31 +160,33 @@ func (h *Handler) evaluateToolPolicy(_ context.Context, def harness.ToolDefiniti
 			re, err := regexp.Compile(rule.ArgumentRegex)
 			if err != nil {
 				// FAIL-CLOSED: Invalid regex in a matching rule denies execution rather than skipping!
-				return security.DecisionDeny, fmt.Sprintf("invalid regex in policy rule %q: %v", rule.ID, err)
+				reason := fmt.Sprintf("invalid regex in policy rule %q: %v", rule.ID, err)
+				return policyVerdict{security.DecisionDeny, reason, trailRule, reason}
 			}
 			if !re.MatchString(argStr) {
 				continue
 			}
 		}
-		return mapActionStringToDecision(rule.Action, h.grants, req, def, selfID), "matched rule " + rule.ID
+		return byAction(rule.Action, "matched rule "+rule.ID, trailRule, rule.ID)
 	}
 
 	if def.ReadOnly || def.RiskLevel == security.RiskReadOnly {
-		return security.DecisionAllow, ""
+		return policyVerdict{decision: security.DecisionAllow}
 	}
+	unknownRisk := policyVerdict{security.DecisionDeny, "unknown tool risk level", trailPolicy, "unknown tool risk level"}
 	// L75: approval and auto mode go to builtin.auto-approval (gate_delegate.go).
 	if h.delegatesGate(req) {
 		if def.RiskLevel == security.RiskWorkspaceWrite {
 			// A file edit is "normal" on the ladder: it runs in both modes without asking (no round trip).
-			return security.DecisionAllow, ""
+			return policyVerdict{decision: security.DecisionAllow}
 		}
 		if pol.allowlistedCommand(req.Arguments) && node.IsLocal(req.TargetNodeID, selfID) {
-			return security.DecisionAllow, "approval whitelist"
+			return policyVerdict{security.DecisionAllow, "approval whitelist", trailAllowlist, ""}
 		}
 		if h.grants != nil && grantedAlready(h.grants, req, def, selfID) {
-			return security.DecisionAllow, "granted"
+			return policyVerdict{security.DecisionAllow, "granted", trailGranted, ""}
 		}
-		return security.DecisionAskOnce, gateDelegateMarker
+		return policyVerdict{decision: security.DecisionAskOnce, reason: gateDelegateMarker}
 	}
 
 	// Honor explicit per-turn permission mode from Vantaloom Workbench / ACP Host:
@@ -164,25 +195,25 @@ func (h *Handler) evaluateToolPolicy(_ context.Context, def harness.ToolDefiniti
 	if isUnrestrictedPermissionMode(req.ModeID) {
 		switch def.RiskLevel {
 		case security.RiskWorkspaceWrite, security.RiskSystemExec, security.RiskExternalNetwork, security.RiskDestructive:
-			return security.DecisionAllow, ""
+			return policyVerdict{security.DecisionAllow, "", trailUnrestricted, ""}
 		default:
-			return security.DecisionDeny, "unknown tool risk level"
+			return unknownRisk
 		}
 	}
 	if isApprovalEditPermissionMode(req.ModeID) {
 		switch def.RiskLevel {
 		case security.RiskWorkspaceWrite:
-			return security.DecisionAllow, ""
+			return policyVerdict{decision: security.DecisionAllow}
 		case security.RiskSystemExec:
 			// Commands on the user's local approval whitelist run without asking locally; remote machines require explicit or remote-scoped grant.
 			if pol.allowlistedCommand(req.Arguments) && node.IsLocal(req.TargetNodeID, selfID) {
-				return security.DecisionAllow, "approval whitelist"
+				return policyVerdict{security.DecisionAllow, "approval whitelist", trailAllowlist, ""}
 			}
-			return mapActionStringToDecision("ask", h.grants, req, def, selfID), ""
+			return byAction("ask", "", "", "")
 		case security.RiskDestructive, security.RiskExternalNetwork:
-			return mapActionStringToDecision("ask", h.grants, req, def, selfID), ""
+			return byAction("ask", "", "", "")
 		default:
-			return security.DecisionDeny, "unknown tool risk level"
+			return unknownRisk
 		}
 	}
 
@@ -196,30 +227,15 @@ func (h *Handler) evaluateToolPolicy(_ context.Context, def harness.ToolDefiniti
 		defaultAction = pol.DefaultNetworkAction
 	case security.RiskWorkspaceWrite:
 		defaultAction = pol.DefaultWriteAction
-	case security.RiskReadOnly:
-		return security.DecisionAllow, ""
 	default:
 		// FAIL-CLOSED on unknown risk level
-		return security.DecisionDeny, "unknown tool risk level"
+		return unknownRisk
 	}
-	return mapActionStringToDecision(defaultAction, h.grants, req, def, selfID), ""
-}
-
-func mapActionStringToDecision(action string, grants *harness.GrantLedger, req harness.InvokeRequest, def harness.ToolDefinition, selfNodeID string) security.Decision {
-	switch strings.ToLower(strings.TrimSpace(action)) {
-	case "allow":
-		return security.DecisionAllow
-	case "deny":
-		return security.DecisionDeny
-	case "ask":
-		if grants != nil && grantedAlready(grants, req, def, selfNodeID) {
-			return security.DecisionAllow
-		}
-		return security.DecisionAskOnce
-	default:
-		// FAIL-CLOSED on unknown or empty policy action strings!
-		return security.DecisionDeny
+	source := trailPolicy
+	if isAutoPermissionMode(req.ModeID) && req.AgentNativeAuto {
+		source = trailAgentAuto
 	}
+	return byAction(defaultAction, "", source, "")
 }
 
 // grantedAlready consumes a grant the user gave earlier (「总是同意」 on a card, or an ACP pre-grant) for this tool,

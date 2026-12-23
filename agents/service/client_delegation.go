@@ -28,7 +28,8 @@ func (h *Handler) checkActionGrant(
 	detail string,
 	risk harnessv1.CapabilityRiskLevel,
 ) (bool, string, error) {
-	return h.requestActionGrant(ctx, conversationID, scopeKey, title, detail, risk, false)
+	allowed, reason, _, err := h.requestActionGrant(ctx, conversationID, scopeKey, title, detail, risk, false)
+	return allowed, reason, err
 }
 
 // requestActionGrant is checkActionGrant; approved = the user already approved this very call when the agent asked
@@ -38,9 +39,9 @@ func (h *Handler) requestActionGrant(
 	conversationID, scopeKey, title, detail string,
 	risk harnessv1.CapabilityRiskLevel,
 	approved bool,
-) (bool, string, error) {
+) (bool, string, *approvalTrail, error) {
 	if h.harnessClient == nil {
-		return false, "core.harness is unavailable (fail-closed)", errors.New("core.harness is unavailable")
+		return false, "core.harness is unavailable (fail-closed)", nil, errors.New("core.harness is unavailable")
 	}
 	activeMode, turnCtx := h.activeTurnModeAndContext(conversationID)
 	callCtx, cancel := mergeTurnContext(ctx, turnCtx)
@@ -59,9 +60,9 @@ func (h *Handler) requestActionGrant(
 	}
 	res, err := h.harnessClient.CheckActionGrant(callCtx, req)
 	if err != nil {
-		return false, err.Error(), err
+		return false, err.Error(), trailOfCall(res, err), err
 	}
-	return res.Msg.GetAllowed(), res.Msg.GetReason(), nil
+	return res.Msg.GetAllowed(), res.Msg.GetReason(), trailOfCall(res, nil), nil
 }
 
 func (s *managedACPSession) registerClientHandlers() {

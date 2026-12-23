@@ -40,6 +40,7 @@ type mirroredTool struct {
 	title       string
 	startedAt   time.Time
 	startedAtMs int64
+	trail       *approvalTrail
 }
 
 // ensureSubagentMirror resolves or creates the read-only child conversation for `parentToolCallID` WITHOUT holding
@@ -166,6 +167,12 @@ func (s *managedACPSession) mirrorSubagentUpdate(parentToolCallID string, u acp.
 	if m == nil {
 		return
 	}
+	s.mu.Lock()
+	mode := ""
+	if s.activeTurn != nil {
+		mode = s.activeTurn.modeID
+	}
+	s.mu.Unlock()
 
 	s.mirrorMu.Lock()
 	defer s.mirrorMu.Unlock()
@@ -220,11 +227,11 @@ func (s *managedACPSession) mirrorSubagentUpdate(parentToolCallID string, u acp.
 		}
 		s.sealMirrorThoughtLocked(m)
 		s.sealMirrorReplyLocked(m)
-		s.mirrorToolLocked(m, u)
+		s.mirrorToolLocked(m, u, mode)
 	}
 }
 
-func (s *managedACPSession) mirrorToolLocked(m *subagentMirror, u acp.NormalizedUpdate) {
+func (s *managedACPSession) mirrorToolLocked(m *subagentMirror, u acp.NormalizedUpdate, mode string) {
 	rawIn := extractNonNullRawJSON(u.RawInput)
 	trackLbl := trackModeLabel(s.trackMode)
 	tc := m.tools[u.ToolCallID]
@@ -244,11 +251,12 @@ func (s *managedACPSession) mirrorToolLocked(m *subagentMirror, u acp.Normalized
 			startedAt:   now,
 			startedAtMs: now.UnixMilli(),
 		}
+		tc.trail = s.rowTrail(nil, u.ToolCallID, assim.OriginTool, stored, mode, assim, mapACPStatusToFlow(u.Status) != "running")
 		m.tools[u.ToolCallID] = tc
 		s.host.appendConvEventWithIO(m.conversationID, &conversationsv1.ConversationEventItem{
 			Id: tc.eventID, RoundId: m.roundID, Kind: assim.FlowKind, ActionLabel: assim.ActionLabel, Title: assim.Title,
 			Detail: truncateInline(assim.Detail, 2048), Status: mapACPStatusToFlow(u.Status), ModelLabel: s.runtimeID,
-			CreatedAtUnixMs: tc.startedAtMs, PayloadJson: assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackLbl, stored),
+			CreatedAtUnixMs: tc.startedAtMs, PayloadJson: withApprovalTrail(assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackLbl, stored), tc.trail),
 		}, assim.Detail, stored, assim.Detail)
 		return
 	}
@@ -284,9 +292,9 @@ func (s *managedACPSession) mirrorToolLocked(m *subagentMirror, u acp.Normalized
 		patch.Detail = &inline
 		patch.RawOutput = &assim.Detail
 	}
-	if payload := assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackLbl, tc.rawInput); payload != "" {
-		patch.PayloadJson = &payload
-	}
+	tc.trail = s.rowTrail(tc.trail, u.ToolCallID, tc.toolName, tc.rawInput, mode, assim, patch.FinalFlush)
+	payload := withApprovalTrail(assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackLbl, tc.rawInput), tc.trail)
+	patch.PayloadJson = &payload
 	s.host.patchConvEvent(patch)
 }
 

@@ -149,6 +149,9 @@ func (m *harnessMCPInvoker) CallTool(ctx context.Context, tc acp.ToolCallContext
 		AgentNativeAuto: nativeAuto,
 		LocalProcessEnv: localEnv,
 	}))
+	m.host.approvalTrails.put(trailEntry{
+		conversationID: tc.ConversationID, callID: tc.ToolCallID, tool: name, args: canonicalCallArgs(args), trail: trailOfCall(res, err),
+	})
 	if err != nil {
 		return acp.ToolCallResult{}, err
 	}

@@ -154,7 +154,9 @@ func (s *managedACPSession) answerInHostAutoMode(ctx context.Context, p acp.Requ
 		return allowOnce(p.Options), nil
 	}
 	aa := s.host.autoApproval
+	note := func(t *approvalTrail) { s.noteBrokerTrail(p.ToolCall.ToolCallID, t) }
 	if aa == nil {
+		note(&approvalTrail{Source: trailGate, Outcome: trailRefused, GateError: "自动审批插件没有在运行"})
 		return s.rejectWithReason(ctx, p, hostAutoUnavailableText), nil
 	}
 	gctx, cancel := s.turnBoundContext(ctx)
@@ -184,10 +186,15 @@ func (s *managedACPSession) answerInHostAutoMode(ctx context.Context, p acp.Requ
 		Command:        call.command,
 	}))
 	if gctx.Err() != nil {
+		note(&approvalTrail{Source: trailGate, Outcome: trailStopped})
 		return acp.RequestPermissionResult{Outcome: acp.PermissionOutcome{Outcome: "cancelled"}}, nil
 	}
 	if err != nil {
+		note(&approvalTrail{Source: trailGate, Outcome: trailRefused, GateError: err.Error()})
 		return s.rejectWithReason(ctx, p, hostAutoUnavailableText+"（"+err.Error()+"）"), nil
+	}
+	if res.Msg.GetOutcome() != aav1.GateOutcome_GATE_OUTCOME_NEEDS_HUMAN {
+		note(gateTrail(res.Msg.GetRecord(), res.Msg.GetOutcome()))
 	}
 	switch res.Msg.GetOutcome() {
 	case aav1.GateOutcome_GATE_OUTCOME_EXECUTE:
@@ -397,6 +404,13 @@ func (s *managedACPSession) answerGateCard(ctx, gctx context.Context, p acp.Requ
 
 	// The record is written even when the run was stopped.
 	res, err := s.host.autoApproval.ResolveHumanCard(context.WithoutCancel(ctx), connect.NewRequest(resolve))
+	if err != nil {
+		trail := gateTrail(rec, aav1.GateOutcome_GATE_OUTCOME_REJECT)
+		trail.GateError = err.Error()
+		s.noteBrokerTrail(p.ToolCall.ToolCallID, trail)
+	} else {
+		s.noteBrokerTrail(p.ToolCall.ToolCallID, gateTrail(res.Msg.GetRecord(), res.Msg.GetOutcome()))
+	}
 	if resolve.Cancelled {
 		return acp.RequestPermissionResult{Outcome: acp.PermissionOutcome{Outcome: "cancelled"}}
 	}

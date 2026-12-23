@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -85,7 +86,7 @@ func (h *Handler) evaluateStage2GrantPolicy(
 	def harness.ToolDefinition,
 	invReq harness.InvokeRequest,
 ) (security.Decision, string) {
-	dec, reason := h.evaluateToolPolicy(ctx, def, invReq)
+	dec, reason := h.evaluateCallPolicy(ctx, def, invReq)
 	if dec == security.DecisionDeny {
 		return dec, reason
 	}
@@ -112,7 +113,25 @@ func (h *Handler) evaluateStage2GrantPolicy(
 	return dec, reason
 }
 
+// CheckActionGrant answers with the approval trail in a response header, like CallCapabilityTool.
 func (h *Handler) CheckActionGrant(
+	ctx context.Context,
+	req *connect.Request[harnessv1.CheckActionGrantRequest],
+) (*connect.Response[harnessv1.CheckActionGrantResponse], error) {
+	ctx, trail := withTrailSlot(ctx)
+	res, err := h.checkActionGrant(ctx, req)
+	if err != nil {
+		var cErr *connect.Error
+		if errors.As(err, &cErr) {
+			trail.writeTo(cErr.Meta())
+		}
+		return nil, err
+	}
+	trail.writeTo(res.Header())
+	return res, nil
+}
+
+func (h *Handler) checkActionGrant(
 	ctx context.Context,
 	req *connect.Request[harnessv1.CheckActionGrantRequest],
 ) (*connect.Response[harnessv1.CheckActionGrantResponse], error) {
@@ -165,6 +184,7 @@ func (h *Handler) CheckActionGrant(
 
 	if h.grants.ConsumeIfGranted(msg.GetConversationId(), kind, msg.GetScopeKey()) ||
 		h.grants.ConsumeIfGranted(msg.GetConversationId(), kind, "*") {
+		noteTrail(ctx, approvalTrail{Source: trailGranted, Outcome: trailExecuted})
 		_, _ = h.audit.Append(security.AuditRecord{
 			PluginID: "core.harness", SessionID: msg.GetConversationId(), NodeID: selfID,
 			Action: "grant.check:" + msg.GetScopeKey(), Risk: risk, Decision: security.DecisionAllow, DetailJSON: msg.GetDetail(),

@@ -26,6 +26,7 @@ type trackedToolEvent struct {
 	startedAt       time.Time
 	startedAtUnixMs int64
 	stoppedByUser   bool
+	trail           *approvalTrail // how it was approved (approval_trail.go)
 }
 
 func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
@@ -249,6 +250,8 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 				startedAt:       now,
 				startedAtUnixMs: nowMs,
 			}
+			existing.trail = s.rowTrail(nil, u.ToolCallID, assim.OriginTool, storedInput, ts.modeID, assim, status != "running")
+			trail := existing.trail
 			ts.openTools[u.ToolCallID] = existing
 			// A phase set before the row existed (danger_reflection.go MarkToolCallPhase).
 			pendingPhase := s.pendingPhases[u.ToolCallID]
@@ -272,7 +275,7 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 			}
 
 			s.host.applyRealChanges(s.conversationID, u.ToolCallID, &assim, false)
-			payloadJSON := assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackLbl, storedInput)
+			payloadJSON := withApprovalTrail(assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackLbl, storedInput), trail)
 			s.host.appendConvEventWithIO(s.conversationID, &conversationsv1.ConversationEventItem{
 				Id:              evID,
 				RoundId:         roundID,
@@ -345,13 +348,15 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 			}
 		}
 		final := status == "done" || status == "failed"
+		existing.trail = s.rowTrail(existing.trail, u.ToolCallID, existing.toolName, storedInput, ts.modeID, assim, final)
+		trail := existing.trail
 		s.mu.Unlock()
 		if final {
 			s.finishSubagentMirror(u.ToolCallID)
 		}
 
 		s.host.applyRealChanges(s.conversationID, u.ToolCallID, &assim, final)
-		payloadJSON := assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackLbl, storedInput)
+		payloadJSON := withApprovalTrail(assim.BuildPayloadJSON(u.ToolCallID, s.runtimeID, trackLbl, storedInput), trail)
 		patch := &conversationsv1.PatchConversationEventRequest{
 			ConversationId: s.conversationID,
 			EventId:        evID,

@@ -58,6 +58,7 @@ func (h *Handler) delegateGate(ctx context.Context, def harness.ToolDefinition, 
 // terminal/create); the gate recognises Vantaloom's own command tools by name.
 func (h *Handler) delegateGateWithSummary(ctx context.Context, def harness.ToolDefinition, req harness.InvokeRequest, fallbackSummary, command string) (harness.ApprovalVerdict, error) {
 	if h.autoApproval == nil {
+		noteTrail(ctx, approvalTrail{Source: trailGate, Outcome: trailRefused, GateError: "自动审批插件没有在运行"})
 		return harness.ApprovalVerdict{ResultText: autoModeUnavailableText}, nil
 	}
 	res, err := h.autoApproval.DecideToolCall(ctx, connect.NewRequest(&aav1.DecideToolCallRequest{
@@ -76,13 +77,19 @@ func (h *Handler) delegateGateWithSummary(ctx context.Context, def harness.ToolD
 	}))
 	if err != nil {
 		if ctx.Err() != nil {
+			noteTrail(ctx, approvalTrail{Source: trailGate, Outcome: trailStopped})
 			return harness.ApprovalVerdict{}, ctx.Err()
 		}
 		if isAutoPermissionMode(req.ModeID) {
+			noteTrail(ctx, approvalTrail{Source: trailGate, Outcome: trailRefused, GateError: err.Error()})
 			return harness.ApprovalVerdict{ResultText: autoModeUnavailableText + "（" + err.Error() + "）"}, nil
 		}
 		// Approval mode without a working gate plugin: the plain card — every risky call still needs a person.
+		noteGateError(ctx, err)
 		return h.awaitToolApproval(ctx, def, req, fallbackSummary)
+	}
+	if res.Msg.GetOutcome() != aav1.GateOutcome_GATE_OUTCOME_NEEDS_HUMAN {
+		noteGateRecord(ctx, res.Msg.GetRecord(), res.Msg.GetOutcome(), nil)
 	}
 	switch res.Msg.GetOutcome() {
 	case aav1.GateOutcome_GATE_OUTCOME_EXECUTE:
@@ -122,6 +129,11 @@ func (h *Handler) gateCard(ctx context.Context, def harness.ToolDefinition, req 
 		rctx = context.WithoutCancel(ctx)
 	}
 	res, err := h.autoApproval.ResolveHumanCard(rctx, connect.NewRequest(resolve))
+	if err != nil {
+		noteGateRecord(ctx, decision.GetRecord(), aav1.GateOutcome_GATE_OUTCOME_REJECT, err)
+	} else {
+		noteGateRecord(ctx, res.Msg.GetRecord(), res.Msg.GetOutcome(), nil)
+	}
 	if cardErr != nil {
 		settle("failed", "")
 		return harness.ApprovalVerdict{}, cardErr

@@ -86,6 +86,8 @@ type Handler struct {
 
 	toolChanges   toolChangeStash
 	approvedCalls approvedCalls
+	// approvalTrails: how a call was approved, until its row is written (approval_trail.go).
+	approvalTrails approvalTrails
 
 	rollbackPlans    sync.Map
 	rollbackProgress sync.Map

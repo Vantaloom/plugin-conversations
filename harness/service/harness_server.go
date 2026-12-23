@@ -174,7 +174,7 @@ func NewHandler(dataDir string, opts Options) (*Handler, error) {
 		approvals:           make(map[string]*pendingApproval),
 	}
 
-	reg.PolicyEvaluator = h.evaluateToolPolicy
+	reg.PolicyEvaluator = h.evaluateCallPolicy
 	reg.ApprovalGate = h.awaitToolApproval
 	h.registerBuiltinTransferTool()
 	if opts.Env.KernelURL != "" {
@@ -308,9 +308,12 @@ func (h *Handler) CallCapabilityTool(
 ) (*connect.Response[harnessv1.CallCapabilityToolResponse], error) {
 	h.ensureSynced(ctx)
 	trustedPreAuth := req.Msg.GetPreAuthorized() && isTrustedPreAuthRequest(ctx, req.Header())
+	ctx, trail := withTrailSlot(ctx)
 	res, err := h.prepareAndInvokeCall(ctx, req.Msg, trustedPreAuth)
 	if err != nil {
-		return nil, connect.NewError(connect.CodeInternal, err)
+		cErr := connect.NewError(connect.CodeInternal, err)
+		trail.writeTo(cErr.Meta())
+		return nil, cErr
 	}
 	var outDiff *harnessv1.CapabilityToolDiff
 	if res.Diff != nil {
@@ -338,14 +341,16 @@ func (h *Handler) CallCapabilityTool(
 			MutationId: ch.MutationID, NodeId: ch.NodeID,
 		})
 	}
-	return connect.NewResponse(&harnessv1.CallCapabilityToolResponse{
+	out := connect.NewResponse(&harnessv1.CallCapabilityToolResponse{
 		ContentText: res.ContentText,
 		IsError:     res.IsError,
 		Diff:        outDiff,
 		Locations:   locs,
 		Images:      images,
 		Changes:     changes,
-	}), nil
+	})
+	trail.writeTo(out.Header())
+	return out, nil
 }
 
 func (h *Handler) GetHarnessPolicy(

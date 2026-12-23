@@ -60,6 +60,24 @@ func (h *Handler) unregisterApprovalRoute(approvalID string) {
 	h.approvalMu.Unlock()
 }
 
+// noteCardTrail records how the host's own card ended.
+func (s *managedACPSession) noteCardTrail(pa *pendingApproval, dec acp.ApprovalDecisionOutcome, timedOut bool) {
+	t := &approvalTrail{Source: trailUser, Outcome: trailRejected}
+	if timedOut {
+		t.Source = trailTimeout
+	}
+	switch {
+	case dec.Cancelled:
+		t.Outcome = trailStopped
+	case dec.Approved:
+		t.Outcome = trailExecuted
+	}
+	s.mu.Lock()
+	t.Note = pa.decisionNote
+	s.mu.Unlock()
+	s.noteBrokerTrail(pa.call.ToolCallID, t)
+}
+
 // rememberApproval keeps what the user's approval covers beyond the permission request itself, so that the same call is
 // not asked about a second time when it comes back through Vantaloom (its mounted tools, fs/write_text_file,
 // terminal/create). Confirming a plan (switch_mode) has no call behind it: nothing is kept, not even for 「始终允许」.
@@ -294,6 +312,7 @@ func (s *managedACPSession) handlePermissionRequest(ctx context.Context, p acp.R
 	if cmd, _ := payload["approval"].(map[string]any)["command"].(string); grantKind == "exec" && cmd != "" &&
 		isAutoEditPermissionMode(activeMode) && harness.MatchCommandAllowlist(cmd, settings.GetCommandAllowlist()) {
 		if optID := pickOptionID(p.Options, true, false); optID != "" {
+			s.noteBrokerTrail(p.ToolCall.ToolCallID, &approvalTrail{Source: trailAllowlist, Outcome: trailExecuted})
 			return acp.RequestPermissionResult{
 				Outcome: acp.PermissionOutcome{Outcome: "selected", OptionID: optID},
 			}, nil
@@ -302,6 +321,7 @@ func (s *managedACPSession) handlePermissionRequest(ctx context.Context, p acp.R
 
 	if !userOnly && s.host.grants.ConsumeIfGranted(s.conversationID, grantKind, grantTarget) {
 		if optID := pickOptionID(p.Options, true, false); optID != "" {
+			s.noteBrokerTrail(p.ToolCall.ToolCallID, &approvalTrail{Source: trailGranted, Outcome: trailExecuted})
 			return acp.RequestPermissionResult{
 				Outcome: acp.PermissionOutcome{Outcome: "selected", OptionID: optID},
 			}, nil
@@ -386,8 +406,9 @@ func (s *managedACPSession) handlePermissionRequest(ctx context.Context, p acp.R
 		if autoAction == "approve" {
 			decision = harnessv1.ApprovalDecisionKind_APPROVAL_DECISION_KIND_APPROVE_ONCE
 		}
-		s.decideApproval(approvalID, decision, "")
+		timedOut := s.decideApproval(approvalID, decision, "")
 		dec := <-pa.decisionCh
+		s.noteCardTrail(pa, dec, timedOut)
 		optID := pickOptionID(p.Options, dec.Approved, false)
 		if optID == "" {
 			return acp.RequestPermissionResult{Outcome: acp.PermissionOutcome{Outcome: "cancelled"}}, nil
@@ -395,6 +416,7 @@ func (s *managedACPSession) handlePermissionRequest(ctx context.Context, p acp.R
 		return acp.RequestPermissionResult{Outcome: acp.PermissionOutcome{Outcome: "selected", OptionID: optID}}, nil
 
 	case dec := <-pa.decisionCh:
+		s.noteCardTrail(pa, dec, false)
 		if dec.Cancelled {
 			return acp.RequestPermissionResult{
 				Outcome: acp.PermissionOutcome{Outcome: "cancelled"},
@@ -411,6 +433,7 @@ func (s *managedACPSession) handlePermissionRequest(ctx context.Context, p acp.R
 		}, nil
 
 	case <-ctx.Done():
+		s.noteCardTrail(pa, acp.ApprovalDecisionOutcome{Cancelled: true}, false)
 		failedStatus := "failed"
 		s.host.patchConvEvent(&conversationsv1.PatchConversationEventRequest{
 			ConversationId: s.conversationID,

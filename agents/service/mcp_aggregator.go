@@ -237,12 +237,15 @@ func (h *Handler) callInstalledTool(ctx context.Context, tc acp.ToolCallContext,
 	if argStr == "" {
 		argStr = "{}"
 	}
-	allowed, reason, err := h.requestActionGrant(ctx, tc.ConversationID,
+	allowed, reason, trail, err := h.requestActionGrant(ctx, tc.ConversationID,
 		"mcp:"+t.GetExposedName(),
 		fmt.Sprintf("调用 MCP 工具 %s · %s", t.GetServerName(), t.GetToolName()),
 		argStr,
 		harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_EXTERNAL_NETWORK,
 		h.approvedCalls.use(tc.ConversationID, tc.ToolCallID, t.GetExposedName(), args))
+	h.approvalTrails.put(trailEntry{
+		conversationID: tc.ConversationID, callID: tc.ToolCallID, tool: t.GetExposedName(), args: canonicalCallArgs(args), trail: trail,
+	})
 	if err != nil {
 		return acp.ToolCallResult{}, err
 	}

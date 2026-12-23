@@ -237,6 +237,7 @@ func (v *vtlLoopbackHandler) InvokeVtl(ctx context.Context, tc acp.ToolCallConte
 	contentText := ""
 	isErr := false
 	var protoChanges []*harnessv1.CapabilityToolFileChange
+	trail := trailOfCall(res, callErr)
 	if callErr != nil {
 		contentText = callErr.Error()
 		isErr = true
@@ -246,7 +247,7 @@ func (v *vtlLoopbackHandler) InvokeVtl(ctx context.Context, tc acp.ToolCallConte
 		protoChanges = res.Msg.GetChanges()
 	}
 
-	h.finalizeVtlTimelineEvent(tc.ConversationID, roundID, evID, callID, toolName, argStr, runtimeID, trackLbl, primaryRoot, roots, profile, startedAt, startedMs, contentText, isErr, protoChanges)
+	h.finalizeVtlTimelineEvent(tc.ConversationID, roundID, evID, callID, toolName, argStr, runtimeID, trackLbl, primaryRoot, roots, profile, startedAt, startedMs, contentText, isErr, protoChanges, trail)
 
 	outChanges := make([]acp.VtlFileChange, 0, len(protoChanges))
 	for _, ch := range protoChanges {
@@ -276,6 +277,7 @@ func (h *Handler) finalizeVtlTimelineEvent(
 	contentText string,
 	isErr bool,
 	protoChanges []*harnessv1.CapabilityToolFileChange,
+	trail *approvalTrail,
 ) {
 	if roundID == "" || h.convClient == nil {
 		return
@@ -300,7 +302,7 @@ func (h *Handler) finalizeVtlTimelineEvent(
 	}
 	finalAssim := harness.AssimilateToolUpdateWithProfile(profile, doneUpd, toolName, "", argStr, startedMs, durMs, primaryRoot, roots)
 	h.applyRealChanges(convID, callID, &finalAssim, true)
-	payloadJSON := finalAssim.BuildPayloadJSON(callID, runtimeID, trackLbl, argStr)
+	payloadJSON := withApprovalTrail(finalAssim.BuildPayloadJSON(callID, runtimeID, trackLbl, argStr), trail)
 	title := finalAssim.Title
 	detailText := finalAssim.Detail
 	if detailText == "" {

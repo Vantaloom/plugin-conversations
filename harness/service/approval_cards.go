@@ -26,18 +26,27 @@ func (h *Handler) awaitToolApproval(ctx context.Context, def harness.ToolDefinit
 	}
 	out, settle, err := h.showApprovalCard(ctx, def, req, summary, nil)
 	if err != nil {
+		noteTrail(ctx, approvalTrail{Source: trailUser, Outcome: trailStopped})
 		settle("failed", "")
 		return harness.ApprovalVerdict{}, err
 	}
 	if out.timedOut {
 		if out.autoAction == "approve" {
+			noteTrail(ctx, approvalTrail{Source: trailTimeout, Outcome: trailExecuted})
 			settle("done", "")
 			return harness.ApprovalVerdict{Approved: true}, nil
 		}
+		noteTrail(ctx, approvalTrail{Source: trailTimeout, Outcome: trailRejected})
 		reason := fmt.Sprintf("No answer within %d seconds; the approval settings reject unanswered requests.", out.autoSeconds)
 		settle("failed", "")
 		return harness.ApprovalVerdict{Approved: false, Note: reason}, nil
 	}
+	trail := approvalTrail{Source: trailUser, Outcome: trailRejected, Note: out.note}
+	if out.kind == harnessv1.ApprovalDecisionKind_APPROVAL_DECISION_KIND_APPROVE_ALWAYS ||
+		out.kind == harnessv1.ApprovalDecisionKind_APPROVAL_DECISION_KIND_APPROVE_ONCE {
+		trail.Outcome = trailExecuted
+	}
+	noteTrail(ctx, trail)
 	switch out.kind {
 	case harnessv1.ApprovalDecisionKind_APPROVAL_DECISION_KIND_APPROVE_ALWAYS:
 		h.grants.RecordGrant(req.ConversationID, h.scopeKindForReq(def.RiskLevel, req), def.Name, true, 24*time.Hour)
