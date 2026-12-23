@@ -78,6 +78,9 @@ func (m *harnessMCPInvoker) CallTool(ctx context.Context, tc acp.ToolCallContext
 	if m.host.harnessClient == nil {
 		return acp.ToolCallResult{}, errors.New("core.harness is unavailable")
 	}
+	if live := m.host.liveSession(tc.ConversationID); live != nil && tc.ToolCallID == "" {
+		tc.ToolCallID = live.mountedCallID(ctx, name, args)
+	}
 	disabled, err := m.host.disabledTools(ctx, tc.ConversationID)
 	if err != nil {
 		return acp.ToolCallResult{}, err

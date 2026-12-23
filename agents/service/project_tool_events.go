@@ -27,6 +27,7 @@ type trackedToolEvent struct {
 	startedAtUnixMs int64
 	stoppedByUser   bool
 	trail           *approvalTrail // how it was approved (approval_trail.go)
+	mounted         bool           // it has reached Vantaloom's mount (mounted_call_id.go)
 }
 
 func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
@@ -176,6 +177,10 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 			ts.replyBuf.WriteString(u.Content.Text)
 			ts.replyDirty = true
 			ts.hadAnyReply = true
+			// The agent sends an error as a chunk of its own; more of the model's text means that it went on.
+			if marker := s.errorReplyMarker; marker != "" {
+				ts.replyIsError = strings.HasPrefix(strings.TrimLeft(u.Content.Text, "\r\n"), marker) || ts.replyIsError && u.MessageID == ""
+			}
 			ts.lastReply = ts.replyBuf.String()
 		}
 		var replySoFar string
@@ -198,6 +203,7 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 		profile := s.effectiveToolProfile()
 
 		if !isKnown {
+			ts.replyIsError = false
 			var sealedThoughtID, sealedThoughtTxt, sealedThoughtPayload string
 			var sealedThoughtNew, hasSealedThought bool
 			if ts.thoughtEventID != "" && (ts.thoughtDirty || ts.thoughtFlushed) {

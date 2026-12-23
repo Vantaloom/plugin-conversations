@@ -45,6 +45,8 @@ type mirroredTool struct {
 	startedAt   time.Time
 	startedAtMs int64
 	trail       *approvalTrail
+	ended       bool
+	mounted     bool // it has reached Vantaloom's mount (mounted_call_id.go)
 }
 
 // ensureSubagentMirror resolves or creates the read-only child conversation for `parentToolCallID` WITHOUT holding
@@ -282,7 +284,8 @@ func (s *managedACPSession) mirrorToolLocked(m *subagentMirror, u acp.Normalized
 			startedAt:   now,
 			startedAtMs: now.UnixMilli(),
 		}
-		tc.trail = s.rowTrail(nil, u.ToolCallID, assim.OriginTool, stored, mode, assim, mapACPStatusToFlow(u.Status) != "running")
+		tc.ended = mapACPStatusToFlow(u.Status) != "running"
+		tc.trail = s.rowTrail(nil, u.ToolCallID, assim.OriginTool, stored, mode, assim, tc.ended)
 		m.tools[u.ToolCallID] = tc
 		s.host.appendConvEventWithIO(m.conversationID, &conversationsv1.ConversationEventItem{
 			Id: tc.eventID, RoundId: m.roundID, Kind: assim.FlowKind, ActionLabel: assim.ActionLabel, Title: assim.Title,
@@ -315,6 +318,7 @@ func (s *managedACPSession) mirrorToolLocked(m *subagentMirror, u acp.Normalized
 		DurationMs:     &durMs,
 		FinalFlush:     status == "done" || status == "failed",
 	}
+	tc.ended = patch.FinalFlush
 	if rawIn != "" {
 		patch.RawInput = &rawIn
 	}

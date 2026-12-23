@@ -18,10 +18,10 @@ import (
 func (s *managedACPSession) finalizeTurn(expectedSeq uint64, turnErr error) {
 	var discardFlushedReplyID string
 	// An agent that reports errors as replies (its launch plan declares the marker, e.g. Antigravity's "⚠ "): a reply
-	// that is only the marker and a message is the turn's error; a last line starting with it is a broken stream.
+	// that is only the marker and a message is the turn's error; one that ends so is a broken stream.
 	if marker := s.errorReplyMarker; turnErr == nil && marker != "" {
 		s.mu.Lock()
-		if ts := s.activeTurn; ts != nil && ts.seq == expectedSeq && len(ts.openTools) == 0 {
+		if ts := s.activeTurn; ts != nil && ts.seq == expectedSeq && ts.replyIsError {
 			rawReply := ts.replyBuf.String()
 			trimmed := strings.TrimSpace(rawReply)
 			if ts.thoughtBuf.Len() == 0 && !ts.thoughtFlushed && strings.HasPrefix(trimmed, marker) {

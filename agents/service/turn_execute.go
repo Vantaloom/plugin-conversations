@@ -41,6 +41,7 @@ type turnState struct {
 	replyDirty      bool
 	replyFlushed    bool
 	hadAnyReply     bool
+	replyIsError    bool   // the reply ends with the agent's report of an error (errorReplyMarker)
 	lastReply       string // text of the latest reply segment (what a sub-agent hands back)
 	resolvedModelID string
 	sawUsageUpdate  bool
@@ -481,6 +482,7 @@ func (s *managedACPSession) trySteerInFlight(ctx context.Context, ts *turnState,
 	ts.replyBuf.Reset()
 	ts.replyDirty = false
 	ts.replyFlushed = false
+	ts.replyIsError = false
 	ts.segmentSeq++
 	if newRound := strings.TrimSpace(req.GetRoundId()); newRound != "" {
 		ts.roundID = newRound
