@@ -2,7 +2,7 @@
   "id": "official.conversations",
   "kind": "suite",
   "name": "对话",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "api": "1.1",
   "publisher": "Vantaloom",
   "official": true,
