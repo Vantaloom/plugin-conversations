@@ -111,7 +111,7 @@ func (h *Handler) spawnManagedSession(
 		settingsSnap.startModel = launchModelKey(req.GetModelId())
 	}
 
-	hostSubagents := h.dispatchesHostSubagents(ctx, baseRtID)
+	hostSubagents := h.dispatchesHostSubagents(ctx, baseRtID, plan)
 	isBuiltin := h.isBuiltinAgent(ctx, baseRtID)
 	mountID := acpSpec.ServerID
 	scope := mountScope{
@@ -124,6 +124,7 @@ func (h *Handler) spawnManagedSession(
 		extra:             omitSet(plan.GetMountExtraTools()),
 	}
 	h.setMountScope(mountID, scope)
+	h.noteLaunchedSubagents(convID, launchedSubagents{baseRtID: baseRtID, track: plan.GetEffectiveTrackMode(), host: hostSubagents})
 	unbindBridge := unbindMCP
 	unbindMCP = func() {
 		unbindBridge()
@@ -160,7 +161,7 @@ func (h *Handler) spawnManagedSession(
 		runtimeID:                   req.GetRuntimeId(),
 		baseRuntimeID:               baseRtID,
 		builtinAgent:                h.isBuiltinAgent(ctx, baseRtID),
-		hostSubagents:               h.dispatchesHostSubagents(ctx, baseRtID),
+		hostSubagents:               hostSubagents,
 		acceptsContextGuardian:      h.acceptsContextGuardian(ctx, baseRtID),
 		toolProfile:                 h.toolProfileForRuntime(ctx, baseRtID),
 		keepsOwnSkillsExcludeSource: h.turnContextExcludedSource(ctx, baseRtID, ovState),

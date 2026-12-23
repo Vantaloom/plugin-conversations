@@ -161,6 +161,7 @@ type brittleHost struct {
 	h     *Handler
 	store *fullRelayConvStore
 	dir   string
+	plan  func(*adapterkit.LaunchDraft) // what else the adapter puts into its launch plan
 }
 
 func newBrittleHost(t *testing.T, relay acphostv1.HistoryRelayStrategy) *brittleHost {
@@ -174,6 +175,9 @@ func newBrittleHost(t *testing.T, relay acphostv1.HistoryRelayStrategy) *brittle
 			draft.ExecutablePath, draft.Args = os.Args[0], []string{"-test.run=^TestHelperBrittleAgent$"}
 			draft.Env = append(draft.Env, "VTL_TEST_BRITTLE_DIR="+b.dir)
 			draft.RelayStrategy = relay
+			if b.plan != nil {
+				b.plan(draft)
+			}
 			if len(req.GetPriorRounds()) > 0 && relay == acphostv1.HistoryRelayStrategy_HISTORY_RELAY_STRATEGY_NATIVE_IN_MEMORY {
 				raw, err := json.Marshal(req.GetPriorRounds())
 				if err != nil {
@@ -243,7 +247,9 @@ func (b *brittleHost) turn(round, text string) {
 func (b *brittleHost) turnWith(req *acphostv1.StartTurnRequest) {
 	b.t.Helper()
 	req.ConversationId, req.RuntimeId, req.ModelId, req.WaitUntilComplete = "c", "brittle", "m", true
-	_, _ = b.h.StartTurn(context.Background(), connect.NewRequest(req))
+	if _, err := b.h.StartTurn(context.Background(), connect.NewRequest(req)); err != nil {
+		b.t.Logf("turn %s: %v", req.GetRoundId(), err)
+	}
 }
 
 func (b *brittleHost) kinds() string {

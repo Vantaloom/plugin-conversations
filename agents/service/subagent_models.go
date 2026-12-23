@@ -268,7 +268,7 @@ func (h *Handler) availableModelOptions(ctx context.Context, track, runtimeID st
 const subagentModelsContextKey = "subagent_models"
 
 // subagentModelsTurnContext is the notice for the top-level conversation of an agent that dispatches with Vantaloom's
-// spawn_subagent (Vantaloom, pi: DispatchesHostSubagents); a sub-agent cannot dispatch, so it gets none. ok=false: nothing to tell this session.
+// spawn_subagent (dispatchesHostSubagents); a sub-agent cannot dispatch, so it gets none. ok=false: nothing to tell this session.
 func (s *managedACPSession) subagentModelsTurnContext(ctx context.Context) (string, bool, error) {
 	if len(s.subagentAliases) > 0 {
 		return s.subagentAliasNotice(ctx)
@@ -423,7 +423,10 @@ func (h *Handler) conversationLaunchFor(ctx context.Context, req *acphostv1.Star
 		return conversationLaunch{}, err
 	}
 	out.models.infos = infos
-	if !gateway || h.dispatchesHostSubagents(ctx, baseRtID) ||
+	// What is gathered here goes to the adapter so that it can make the launch plan: whether this very launch has host
+	// sub-agents is not known yet, only what the adapter declares for all of them. An adapter that declares it by the
+	// plan takes the models from here (Codex offers them in the spawn tool it mounts then).
+	if !gateway || h.alwaysDispatchesHostSubagents(ctx, baseRtID) ||
 		strings.TrimSpace(conv.GetParentConversationId()) != "" || len(conv.GetSubagentModelIds()) == 0 {
 		return out, nil
 	}

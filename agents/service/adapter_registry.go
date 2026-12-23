@@ -226,10 +226,15 @@ func (h *Handler) isBuiltinAgent(ctx context.Context, baseRtID string) bool {
 	return h.runtimeDescriptorOf(ctx, baseRtID).GetKind() == acphostv1.AgentRuntimeKind_AGENT_RUNTIME_KIND_BUILTIN
 }
 
-// dispatchesHostSubagents: the agent dispatches sub-agents with Vantaloom's spawn_subagent, run by the host (its
-// adapter declares dispatches_host_subagents: Vantaloom, pi) — it gets the sub-agent model notice, and no sub-agent
-// models are written into its config.
-func (h *Handler) dispatchesHostSubagents(ctx context.Context, baseRtID string) bool {
+// dispatchesHostSubagents: the agent dispatches sub-agents with Vantaloom's spawn_subagent, run by the host — it gets
+// the sub-agent model notice, and no vantaloom_remote_subagent beside it. Either its adapter declares it for every
+// launch (Vantaloom, pi), or the plan of this launch does: an agent may have host sub-agents only without its own tools.
+func (h *Handler) dispatchesHostSubagents(ctx context.Context, baseRtID string, plan *acphostv1.AcpLaunchPlan) bool {
+	return plan.GetDispatchesHostSubagents() || h.alwaysDispatchesHostSubagents(ctx, baseRtID)
+}
+
+// alwaysDispatchesHostSubagents is what the adapter declares for every launch: the answer before there is a plan.
+func (h *Handler) alwaysDispatchesHostSubagents(ctx context.Context, baseRtID string) bool {
 	return h.runtimeDescriptorOf(ctx, baseRtID).GetDispatchesHostSubagents()
 }
 

@@ -83,6 +83,7 @@ func (h *Handler) closeConversation(convID string, deadline time.Time) (bool, er
 	delete(h.launchCancels, convID)
 	delete(h.convRoots, convID)
 	delete(h.convRemote, convID)
+	delete(h.launchedSubagents, convID)
 	h.sessMu.Unlock()
 	h.forgetInboxSchedule(convID)
 

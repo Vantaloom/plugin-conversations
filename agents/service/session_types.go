@@ -74,7 +74,7 @@ type managedACPSession struct {
 	modelsBaked                 bool
 	restartOnModelChange        bool
 	builtinAgent                bool // isBuiltinAgent: every tool it has is Vantaloom's
-	hostSubagents               bool // dispatchesHostSubagents (the sub-agent model notice)
+	hostSubagents               bool // dispatchesHostSubagents, by this launch (the sub-agent model notice)
 	acceptsContextGuardian      bool // its adapter declares accepts_context_guardian
 	toolProfile                 *harness.ToolAssimilationProfile
 	keepsOwnSkillsExcludeSource string

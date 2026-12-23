@@ -140,13 +140,15 @@ type Handler struct {
 	launchCancels map[string]*inflightLaunch
 	convRoots     map[string][]string
 	convRemote    map[string]convRemoteScope
-	closedConvs   map[string]bool
-	turnWG        sync.WaitGroup
-	approvalMu    sync.RWMutex
-	approvalIndex map[string]*managedACPSession
-	approvalSeq   atomic.Uint64
-	revSeq        atomic.Uint64
-	globalTurnSeq atomic.Uint64
+	// launchedSubagents: mcp_tool_scope.go.
+	launchedSubagents map[string]launchedSubagents
+	closedConvs       map[string]bool
+	turnWG            sync.WaitGroup
+	approvalMu        sync.RWMutex
+	approvalIndex     map[string]*managedACPSession
+	approvalSeq       atomic.Uint64
+	revSeq            atomic.Uint64
+	globalTurnSeq     atomic.Uint64
 
 	inbox             *inboxState
 	sessionFiles      session_filesv1connect.SessionFilesServiceClient

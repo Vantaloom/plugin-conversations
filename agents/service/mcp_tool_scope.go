@@ -99,6 +99,31 @@ func (s mountScope) offers(td *harnessv1.CapabilityToolDescriptor) bool {
 	}
 }
 
+// launchedSubagents is who ran the sub-agents of a conversation's last launch. Its record cannot tell: with some agents
+// it depends on the launch plan (dispatchesHostSubagents).
+type launchedSubagents struct {
+	baseRtID string
+	track    acphostv1.AgentTrackMode
+	host     bool
+}
+
+func (h *Handler) noteLaunchedSubagents(convID string, l launchedSubagents) {
+	h.sessMu.Lock()
+	defer h.sessMu.Unlock()
+	if h.launchedSubagents == nil {
+		h.launchedSubagents = map[string]launchedSubagents{}
+	}
+	h.launchedSubagents[convID] = l
+}
+
+// lastLaunchedHostSubagents: the plan of this conversation's last launch, for the same agent on the same track.
+func (h *Handler) lastLaunchedHostSubagents(convID, baseRtID string, track acphostv1.AgentTrackMode) bool {
+	h.sessMu.Lock()
+	defer h.sessMu.Unlock()
+	l := h.launchedSubagents[convID]
+	return l.host && l.baseRtID == baseRtID && (l.track == track || track == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_UNSPECIFIED)
+}
+
 // mountScopeOfRecord is what a conversation whose agent is not running would be offered, from its record: the
 // adapters' launch rule (direct endpoint keeps the agent's own tools) applied to the launch snapshot.
 func (h *Handler) mountScopeOfRecord(ctx context.Context, c *conversationsv1.ConversationItem) mountScope {
@@ -110,9 +135,10 @@ func (h *Handler) mountScopeOfRecord(ctx context.Context, c *conversationsv1.Con
 		base = h.resolveBaseRuntimeID(c.GetRuntime())
 	}
 	hasRemote := len(c.GetAccessibleMachineIds()) > 0 || len(c.GetRemoteWorkspaces()) > 0
-	noHostSub := !h.isBuiltinAgent(ctx, base) && !h.dispatchesHostSubagents(ctx, base)
+	track := parseTrackModeString(c.GetTrackMode())
+	noHostSub := !h.isBuiltinAgent(ctx, base) && !h.alwaysDispatchesHostSubagents(ctx, base) && !h.lastLaunchedHostSubagents(c.GetId(), base, track)
 	guardian := h.acceptsContextGuardian(ctx, base)
-	switch track := parseTrackModeString(c.GetTrackMode()); {
+	switch {
 	case track == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_OFFICIAL_SUBSCRIPTION:
 		return mountScope{official: true, noHostSubagents: true, hasRemoteMachines: hasRemote}
 	case track == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_DIRECT_ENDPOINT && !h.isBuiltinAgent(ctx, base):

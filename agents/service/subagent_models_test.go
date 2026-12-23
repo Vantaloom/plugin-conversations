@@ -324,7 +324,7 @@ func TestHostSubagentAgentsAndModelDetails(t *testing.T) {
 		t.Fatalf("a conversation without a list gets its turn's model: %+v %v", old.models.infos, err)
 	}
 
-	s := &managedACPSession{host: h, conversationID: "pi", runtimeID: "pi--x", hostSubagents: h.dispatchesHostSubagents(context.Background(), "pi")}
+	s := &managedACPSession{host: h, conversationID: "pi", runtimeID: "pi--x", hostSubagents: h.dispatchesHostSubagents(context.Background(), "pi", nil)}
 	text, ok, err := s.subagentModelsTurnContext(context.Background())
 	if err != nil || !ok || !strings.Contains(text, "ch1::small") {
 		t.Fatalf("notice: ok=%v err=%v\n%s", ok, err, text)
