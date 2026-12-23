@@ -119,7 +119,8 @@ func TestCreateUsesYourAgentAndFoldersAndCanStartIt(t *testing.T) {
 	other := session("conv-codex", "Codex 会话")
 	other.Runtime, other.RuntimeName, other.TrackMode = "codex", "Codex", "official"
 	f.store.put(other)
-	elsewhere := t.TempDir()
+	elsewhere := realDir(t)
+	f.h.Configure(Config{Gate: &fakeGate{}})
 	args := fmt.Sprintf(`{"same_agent_as":"conv-codex","folders":[%q],"message":"把测试跑一遍","notify_on_response":true}`, elsewhere)
 	text, isErr = f.call(t, "conv-me", "vantaloom_session_create", args)
 	if isErr {

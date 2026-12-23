@@ -231,10 +231,11 @@ func (s *managedACPSession) mirrorSubagentUpdate(parentToolCallID string, u acp.
 func (s *managedACPSession) mirrorToolLocked(m *subagentMirror, u acp.NormalizedUpdate, mode string) {
 	rawIn := extractNonNullRawJSON(u.RawInput)
 	trackLbl := trackModeLabel(s.trackMode)
+	root, roots := s.folders()
 	tc := m.tools[u.ToolCallID]
 	if tc == nil {
 		now := time.Now()
-		assim := harness.AssimilateToolUpdateWithProfile(s.effectiveToolProfile(), u, extractUpdateToolName(u), u.ToolKind, rawIn, now.UnixMilli(), 0, s.workspaceRoot, s.workspaceRoots)
+		assim := harness.AssimilateToolUpdateWithProfile(s.effectiveToolProfile(), u, extractUpdateToolName(u), u.ToolKind, rawIn, now.UnixMilli(), 0, root, roots)
 		stored := rawIn
 		if stored == "" {
 			stored = assim.CanonicalArgsJSON
@@ -261,7 +262,7 @@ func (s *managedACPSession) mirrorToolLocked(m *subagentMirror, u acp.Normalized
 		tc.rawInput = rawIn
 	}
 	durMs := uint64(time.Since(tc.startedAt).Milliseconds())
-	assim := harness.AssimilateToolUpdateWithProfile(s.effectiveToolProfile(), u, tc.toolName, tc.acpKind, tc.rawInput, tc.startedAtMs, durMs, s.workspaceRoot, s.workspaceRoots)
+	assim := harness.AssimilateToolUpdateWithProfile(s.effectiveToolProfile(), u, tc.toolName, tc.acpKind, tc.rawInput, tc.startedAtMs, durMs, root, roots)
 	if assim.Title != "" && (u.HasTitle || rawIn != "" || tc.title == "") {
 		tc.title = assim.Title
 	}

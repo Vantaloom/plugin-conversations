@@ -28,6 +28,7 @@ import (
 	"vantaloom.dev/proto/gen/vantaloom/plugins/auto_approval/v1/auto_approvalv1connect"
 	convv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1/conversationsv1connect"
+	"vantaloom.dev/proto/gen/vantaloom/plugins/danger_reflection/v1/danger_reflectionv1connect"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/downloads/v1/downloadsv1connect"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/loomnet/v1/loomnetv1connect"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/workspace_files/v1/workspace_filesv1connect"
@@ -51,6 +52,8 @@ type Options struct {
 	DirectInterceptors         map[string]harnessv1connect.HarnessInterceptorServiceClient
 	// AutoApproval is builtin.auto-approval (L75): the gate behind approval and auto mode; nil = from the kernel.
 	AutoApproval AutoApproval
+	// DangerReflector is builtin.danger-reflection (folder_access.go); nil = from the kernel.
+	DangerReflector DangerReflector
 }
 
 // Handler implements `HarnessServiceHandler`.
@@ -89,6 +92,9 @@ type Handler struct {
 	approvalSeq atomic.Uint64
 	// autoApproval decides approval- and auto-mode calls (gate_delegate.go).
 	autoApproval AutoApproval
+	// reflector and userApproved: a folder outside the conversation's (folder_access.go).
+	reflector    DangerReflector
+	userApproved userApprovedCalls
 	// pendingTopic keeps topic harness.pending-approvals in step with approvals (pending_approvals.go).
 	pendingTopic *plugin.TopicPublisher
 }
@@ -152,8 +158,14 @@ func NewHandler(dataDir string, opts Options) (*Handler, error) {
 		aa = auto_approvalv1connect.NewAutoApprovalServiceClient(opts.Env.CapabilityClient("auto-approval"), opts.Env.KernelURL)
 	}
 
+	refl := opts.DangerReflector
+	if refl == nil && opts.Env.KernelURL != "" {
+		refl = danger_reflectionv1connect.NewDangerReflectionServiceClient(opts.Env.CapabilityClient("danger-reflection"), opts.Env.KernelURL)
+	}
+
 	h := &Handler{
 		autoApproval:        aa,
+		reflector:           refl,
 		env:                 opts.Env,
 		kernelClient:        kCli,
 		convClient:          cCli,

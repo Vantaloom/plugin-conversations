@@ -29,6 +29,7 @@ type brittleStep struct {
 	Tool string `json:"tool,omitempty"` // a tool call that completes
 	Fail string `json:"fail,omitempty"` // the error the prompt ends with
 	Hang bool   `json:"hang,omitempty"` // works until it is stopped
+	Till string `json:"till,omitempty"` // works until this file is there
 }
 
 type brittleSeen struct {
@@ -131,6 +132,12 @@ func TestHelperBrittleAgent(t *testing.T) {
 			id := fmt.Sprintf("tc-%d", time.Now().UnixNano())
 			update(map[string]any{"sessionUpdate": "tool_call", "toolCallId": id, "title": step.Tool, "kind": "read", "status": "in_progress", "rawInput": map[string]any{"path": step.Tool}})
 			update(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed", "rawOutput": "read " + step.Tool})
+		}
+		for step.Till != "" {
+			if _, err := os.Stat(step.Till); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
 		}
 		if step.Fail != "" {
 			return nil, &acp.RPCError{Code: acp.CodeInternalError, Message: step.Fail}

@@ -5,6 +5,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	harnessv1 "vantaloom.dev/proto/gen/vantaloom/harness/v1"
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
 	loomnetv1 "vantaloom.dev/proto/gen/vantaloom/plugins/loomnet/v1"
@@ -31,6 +32,10 @@ type inboxWaker interface {
 
 type loomNetClient interface {
 	GetFleetSnapshot(context.Context, *connect.Request[loomnetv1.GetFleetSnapshotRequest]) (*connect.Response[loomnetv1.GetFleetSnapshotResponse], error)
+}
+
+type folderGate interface {
+	CheckActionGrant(context.Context, *connect.Request[harnessv1.CheckActionGrantRequest]) (*connect.Response[harnessv1.CheckActionGrantResponse], error)
 }
 
 type directoryWatchClient interface {

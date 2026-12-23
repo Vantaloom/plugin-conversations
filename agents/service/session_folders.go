@@ -1,10 +1,18 @@
 package service
 
 import (
+	"context"
+	"fmt"
 	"slices"
 	"strings"
+	"time"
+
+	"connectrpc.com/connect"
 
 	"vantaloom.dev/plugins/conversations/workfolder"
+	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
+	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
+	"vantaloom.dev/sdk/go/node"
 )
 
 // The folders a conversation may use can change while its agent runs: the user edits them, or the agent asks for one.
@@ -70,29 +78,82 @@ func (s *managedACPSession) foldersNotice() string {
 	return b.String()
 }
 
-// takeAddedFolders puts folders the agent was just given in the middle of its turn into effect, behind the ones it has:
-// its working directory stays. The tool's result told it, so the next turn does not repeat it.
-func (h *Handler) takeAddedFolders(convID string, added []string) {
+// addFolderToolName is core.orchestration's tool that adds a folder to the conversation (written into its record).
+const addFolderToolName = "vantaloom_add_folder"
+
+// takeAddedFolder puts what vantaloom_add_folder just wrote into effect within the running turn: the calls after this
+// one, the sub-agents started from here on, and what a rollback of the turn covers. It returns what the agent has to
+// know beyond the tool's own answer.
+func (h *Handler) takeAddedFolder(ctx context.Context, convID string) (string, error) {
+	rCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	res, err := h.convClient.GetConversation(rCtx, connect.NewRequest(&conversationsv1.GetConversationRequest{
+		Target: &commonv1.NodeTarget{NodeId: "local"}, ConversationId: convID,
+	}))
+	if err != nil {
+		return "", fmt.Errorf("the folder is in the conversation, but not in this turn yet: %w", err)
+	}
+	conv, selfID := res.Msg.GetConversation(), h.env.EffectiveNodeID()
+	local, mounts, remoteNodes := node.PartitionWorkspaces(conv.GetWorkspaceRoots(), conv.GetRemoteWorkspaces(), selfID)
+	explicit := normalizeExplicitMachineIDs(conv.GetAccessibleMachineIds(), selfID)
+	machines := mergeRemoteMachineIDs(explicit, remoteNodes, selfID)
+
+	sess := h.liveSession(convID)
+	if sess == nil {
+		h.joinFolders(convID, local)
+		h.setConvRemoteScopeWithExplicit(convID, explicit, machines, mounts)
+		return "", nil
+	}
+	_, mountsBefore := sess.remoteScope()
+	added := h.joinFolders(convID, local)
+	sess.setFolders(h.foldersOf(convID))
+	sess.updateRemoteScopeWithExplicit(explicit, machines, mounts)
+	sess.toldFolders()
+	sess.snapshotAddedFolders(added, mountsBeyond(mounts, mountsBefore))
+	if len(added) > 0 && !sess.foldersFollowable() {
+		return "Vantaloom's tools can use it now; tools of your own were started without it and get it with your next turn.", nil
+	}
+	return "", nil
+}
+
+// joinFolders appends folders behind the ones the conversation's turn has (the working directory stays) and returns
+// the new ones. Folders the user took away meanwhile go with the next turn.
+func (h *Handler) joinFolders(convID string, folders []string) (added []string) {
 	h.sessMu.Lock()
+	defer h.sessMu.Unlock()
 	roots := slices.Clone(h.convRoots[convID])
-	for _, dir := range added {
+	for _, dir := range folders {
 		if !workfolder.Contains(roots, dir) {
-			roots = append(roots, dir)
+			roots, added = append(roots, dir), append(added, dir)
 		}
 	}
 	h.convRoots[convID] = roots
-	sess := h.sessions[convID]
-	h.sessMu.Unlock()
-	if sess == nil {
+	return added
+}
+
+func (h *Handler) foldersOf(convID string) []string {
+	_, roots := h.resolveConversationRoots(convID, "")
+	return roots
+}
+
+func mountsBeyond(now, before []*commonv1.MachinePath) []*commonv1.MachinePath {
+	return slices.DeleteFunc(slices.Clone(now), func(m *commonv1.MachinePath) bool {
+		return slices.ContainsFunc(before, func(b *commonv1.MachinePath) bool {
+			return b.GetNodeId() == m.GetNodeId() && b.GetPath() == m.GetPath()
+		})
+	})
+}
+
+// toldFolders: the agent knows its folders from a tool's answer, the next turn does not repeat them.
+func (s *managedACPSession) toldFolders() {
+	notice := s.foldersNotice()
+	if notice == "" {
 		return
 	}
-	sess.setFolders(roots)
-	if notice := sess.foldersNotice(); notice != "" {
-		sess.mu.Lock()
-		defer sess.mu.Unlock()
-		if sess.injectedContext == nil {
-			sess.injectedContext = map[string]string{}
-		}
-		sess.injectedContext[foldersContextKey] = noticeFingerprint(notice)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.injectedContext == nil {
+		s.injectedContext = map[string]string{}
 	}
+	s.injectedContext[foldersContextKey] = noticeFingerprint(notice)
 }

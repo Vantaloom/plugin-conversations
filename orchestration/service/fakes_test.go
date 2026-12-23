@@ -241,6 +241,12 @@ func (f *fakeStore) UpdateConversation(_ context.Context, req *connect.Request[c
 	if req.Msg.Pinned != nil {
 		c.Pinned = req.Msg.GetPinned()
 	}
+	if req.Msg.GetReplaceWorkspaceRoots() {
+		c.WorkspaceRoots = req.Msg.GetWorkspaceRoots()
+	}
+	if req.Msg.GetReplaceRemoteWorkspaces() {
+		c.RemoteWorkspaces = req.Msg.GetRemoteWorkspaces()
+	}
 	return connect.NewResponse(&conversationsv1.UpdateConversationResponse{Conversation: proto.Clone(c).(*conversationsv1.ConversationItem)}), nil
 }
 

@@ -62,6 +62,7 @@ func homeExecutedCrossMachineTool(toolName string) bool {
 		"vantaloom_session_archive",
 		"vantaloom_session_send",
 		"vantaloom_wait",
+		folderAccessKey,
 		"vantaloom_deliver_artifact",
 		"vantaloom_transfer_file",
 		"vantaloom_remote_subagent":

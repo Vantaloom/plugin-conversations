@@ -161,7 +161,17 @@ func (m *harnessMCPInvoker) CallTool(ctx context.Context, tc acp.ToolCallContext
 		locs = append(locs, acp.ToolCallLocation{Path: l.GetPath(), Line: int(l.GetLine())})
 	}
 	m.host.toolChanges.put(tc.ConversationID, tc.ToolCallID, res.Msg.GetChanges())
-	content := []acp.ContentBlock{acp.TextBlock(res.Msg.GetContentText())}
+	text := res.Msg.GetContentText()
+	if name == addFolderToolName && !res.Msg.GetIsError() {
+		more, err := m.host.takeAddedFolder(ctx, tc.ConversationID)
+		if err != nil {
+			return acp.ToolCallResult{}, err
+		}
+		if more != "" {
+			text += "\n" + more
+		}
+	}
+	content := []acp.ContentBlock{acp.TextBlock(text)}
 	for _, im := range res.Msg.GetImages() {
 		content = append(content, acp.ContentBlock{
 			Type: "image", MimeType: im.GetMimeType(), Data: base64.StdEncoding.EncodeToString(im.GetData()),

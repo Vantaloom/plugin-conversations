@@ -1,7 +1,8 @@
 // Binary `vantaloom-plugin-orchestration` is core.orchestration: the cross-session orchestration tools every agent
 // gets on the "vantaloom" MCP mount (who am I, list sessions, message a session + one-shot notify on its next settle,
-// read a session's events, wait; and, each approved by the user, fork / create / rename / archive a session — L55 / L96).
-// It calls the conversation store, acp-host, and optional loomnet by capability, never by import.
+// read a session's events, wait; and, each approved by the user, fork / create / rename / archive a session — L55 / L96;
+// add a folder to the session's own).
+// It calls the conversation store, acp-host, harness and optional loomnet by capability, never by import.
 package orchestration
 
 import (
@@ -45,6 +46,7 @@ func Mount(env plugin.RuntimeEnv, scope *plugin.Scope, mux *http.ServeMux) error
 		SelfNodeID:  env.EffectiveNodeID(),
 		LoomNet:     loom,
 		WatchClient: conv,
+		Gate:        harnessv1connect.NewHarnessServiceClient(env.CapabilityClient("harness"), env.KernelURL),
 	})
 	scope.Effect("orchestration.keep-alive", func() { keepAlive(false) })
 	watch := service.NewDirectoryWatch(conv, h.OnDirectoryDelta)

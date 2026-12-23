@@ -3,11 +3,10 @@ package service
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
+	"vantaloom.dev/plugins/conversations/workfolder"
 	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
 	"vantaloom.dev/sdk/go/node"
@@ -110,20 +109,18 @@ func (h *Handler) authorizeSubagentMachineAndFolders(
 				if !explicitAccessible[targetNode] && !slices.ContainsFunc(targetWritable, func(w string) bool {
 					return node.PathEqualOrDescendantAnyOS(w, dir)
 				}) {
-					return "", nil, nil, &subagentModelRefusal{err: fmt.Errorf("access denied: remote folder %q is outside writable mounted workspaces on machine %q", dir, targetNode)}
+					return "", nil, nil, &subagentModelRefusal{err: fmt.Errorf("access denied: remote folder %q is outside writable mounted workspaces on machine %q; add it with %s first", dir, targetNode, addFolderToolName)}
 				}
 			} else {
-				if !filepath.IsAbs(dir) {
-					return "", nil, nil, &subagentModelRefusal{err: fmt.Errorf("folder %q is not an absolute path", dir)}
+				resolved, rErr := workfolder.Resolve(dir)
+				if rErr != nil {
+					return "", nil, nil, &subagentModelRefusal{err: rErr}
 				}
-				dir = filepath.Clean(dir)
-				info, sErr := os.Stat(dir)
-				if sErr != nil {
-					return "", nil, nil, &subagentModelRefusal{err: fmt.Errorf("folder %q: %w", dir, sErr)}
+				// The parent's folders are its limit too: handing work off must not reach further than doing it.
+				if !workfolder.Within(spec.roots, resolved) {
+					return "", nil, nil, &subagentModelRefusal{err: fmt.Errorf("folder %q is not among the folders you can use; add it with %s first", resolved, addFolderToolName)}
 				}
-				if !info.IsDir() {
-					return "", nil, nil, &subagentModelRefusal{err: fmt.Errorf("%q is a file, not a folder", dir)}
-				}
+				dir = resolved
 			}
 			if !seen[dir] {
 				seen[dir] = true

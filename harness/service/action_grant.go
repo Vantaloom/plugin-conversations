@@ -170,6 +170,14 @@ func (h *Handler) checkActionGrant(
 		return connect.NewResponse(&harnessv1.CheckActionGrantResponse{Allowed: true}), nil
 	}
 
+	if msg.GetScopeKey() == folderAccessKey {
+		out, err := h.checkFolderAccess(ctx, msg, fakeDef, invReq)
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(out), nil
+	}
+
 	// Stage-1 home-node policy & approval gate: evaluate explicit DENY rules BEFORE session grants so a newly-added
 	// DENY rule takes effect immediately, matching `sdk/go/harness/registry.go`.
 	kind := scopeKindForInvoke(risk, targetNode, selfID)

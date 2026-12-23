@@ -17,11 +17,13 @@ import (
 	"vantaloom.dev/sdk/go/node"
 )
 
-// Config configures optional L96 multi-machine identity, fleet name resolution, and remote directory watch streams.
+// Config configures optional L96 multi-machine identity, fleet name resolution, remote directory watch streams, and who
+// decides on folders outside a session's own.
 type Config struct {
 	SelfNodeID  string
 	LoomNet     loomNetClient
 	WatchClient directoryWatchClient
+	Gate        folderGate
 }
 
 // Configure sets the runtime node identity and optional multi-machine clients on Handler.
@@ -31,6 +33,9 @@ func (h *Handler) Configure(cfg Config) {
 	}
 	if cfg.LoomNet != nil {
 		h.loom = cfg.LoomNet
+	}
+	if cfg.Gate != nil {
+		h.gate = cfg.Gate
 	}
 	if cfg.WatchClient != nil {
 		h.settle.watchClient = cfg.WatchClient

@@ -133,6 +133,7 @@ type policyVerdict struct {
 	reason   string
 	source   string
 	note     string
+	byRule   bool // one of the user's policy rules decided
 }
 
 func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeRequest) policyVerdict {
@@ -147,15 +148,15 @@ func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeReque
 	byAction := func(action, reason, source, note string) policyVerdict {
 		switch strings.ToLower(strings.TrimSpace(action)) {
 		case "allow":
-			return policyVerdict{security.DecisionAllow, reason, source, note}
+			return policyVerdict{decision: security.DecisionAllow, reason: reason, source: source, note: note}
 		case "ask":
 			if h.grants != nil && grantedAlready(h.grants, req, def, selfID) {
-				return policyVerdict{security.DecisionAllow, reason, trailGranted, ""}
+				return policyVerdict{decision: security.DecisionAllow, reason: reason, source: trailGranted}
 			}
 			return policyVerdict{decision: security.DecisionAskOnce, reason: reason}
 		default:
 			// "deny", and FAIL-CLOSED on unknown or empty policy action strings!
-			return policyVerdict{security.DecisionDeny, reason, source, note}
+			return policyVerdict{decision: security.DecisionDeny, reason: reason, source: source, note: note}
 		}
 	}
 
@@ -168,19 +169,21 @@ func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeReque
 			if err != nil {
 				// FAIL-CLOSED: Invalid regex in a matching rule denies execution rather than skipping!
 				reason := fmt.Sprintf("invalid regex in policy rule %q: %v", rule.ID, err)
-				return policyVerdict{security.DecisionDeny, reason, trailRule, reason}
+				return policyVerdict{decision: security.DecisionDeny, reason: reason, source: trailRule, note: reason, byRule: true}
 			}
 			if !re.MatchString(argStr) {
 				continue
 			}
 		}
-		return byAction(rule.Action, "matched rule "+rule.ID, trailRule, rule.ID)
+		v := byAction(rule.Action, "matched rule "+rule.ID, trailRule, rule.ID)
+		v.byRule = true
+		return v
 	}
 
 	if def.ReadOnly || def.RiskLevel == security.RiskReadOnly {
 		return policyVerdict{decision: security.DecisionAllow}
 	}
-	unknownRisk := policyVerdict{security.DecisionDeny, "unknown tool risk level", trailPolicy, "unknown tool risk level"}
+	unknownRisk := policyVerdict{decision: security.DecisionDeny, reason: "unknown tool risk level", source: trailPolicy, note: "unknown tool risk level"}
 	defaultAction, known := pol.defaultAction(def.RiskLevel)
 	// Nobody named the mode: a policy default that asks or forbids stands; one that allows does not let a command
 	// through unasked — that call is in approval mode (below).
@@ -194,10 +197,10 @@ func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeReque
 			return policyVerdict{decision: security.DecisionAllow}
 		}
 		if pol.allowlistedCommand(req.Arguments) && node.IsLocal(req.TargetNodeID, selfID) {
-			return policyVerdict{security.DecisionAllow, "approval whitelist", trailAllowlist, ""}
+			return policyVerdict{decision: security.DecisionAllow, reason: "approval whitelist", source: trailAllowlist}
 		}
 		if h.grants != nil && grantedAlready(h.grants, req, def, selfID) {
-			return policyVerdict{security.DecisionAllow, "granted", trailGranted, ""}
+			return policyVerdict{decision: security.DecisionAllow, reason: "granted", source: trailGranted}
 		}
 		return policyVerdict{decision: security.DecisionAskOnce, reason: gateDelegateMarker}
 	}
@@ -208,7 +211,7 @@ func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeReque
 	if isUnrestrictedPermissionMode(req.ModeID) {
 		switch def.RiskLevel {
 		case security.RiskWorkspaceWrite, security.RiskSystemExec, security.RiskExternalNetwork, security.RiskDestructive:
-			return policyVerdict{security.DecisionAllow, "", trailUnrestricted, ""}
+			return policyVerdict{decision: security.DecisionAllow, source: trailUnrestricted}
 		default:
 			return unknownRisk
 		}
@@ -220,7 +223,7 @@ func (h *Handler) toolPolicy(def harness.ToolDefinition, req harness.InvokeReque
 		case security.RiskSystemExec:
 			// Commands on the user's local approval whitelist run without asking locally; remote machines require explicit or remote-scoped grant.
 			if pol.allowlistedCommand(req.Arguments) && node.IsLocal(req.TargetNodeID, selfID) {
-				return policyVerdict{security.DecisionAllow, "approval whitelist", trailAllowlist, ""}
+				return policyVerdict{decision: security.DecisionAllow, reason: "approval whitelist", source: trailAllowlist}
 			}
 			return byAction("ask", "", "", "")
 		case security.RiskDestructive, security.RiskExternalNetwork:

@@ -25,6 +25,7 @@
   "optionalInject": [
     "conversations",
     "auto-approval",
+    "danger-reflection",
     "downloads.manager",
     "harness",
     "loomnet",

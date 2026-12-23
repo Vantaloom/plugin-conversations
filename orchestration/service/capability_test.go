@@ -26,6 +26,7 @@ func TestToolsAreCrossAgentAndTheirRiskSaysWhoAsks(t *testing.T) {
 	want := map[string]harnessv1.CapabilityRiskLevel{
 		"vantaloom_whoami": readOnly, "vantaloom_session_list": readOnly, "vantaloom_session_events": readOnly, "vantaloom_wait": readOnly,
 		"vantaloom_session_send":    harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_WORKSPACE_WRITE,
+		addFolderTool:               harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_WORKSPACE_WRITE,
 		"vantaloom_session_fork":    exec,
 		"vantaloom_session_create":  exec,
 		"vantaloom_session_rename":  exec,

@@ -5,6 +5,7 @@ package service
 import (
 	"context"
 	"strings"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect"
@@ -25,10 +26,13 @@ type Handler struct {
 	store   conversationStore
 	waker   inboxWaker
 	loom    loomNetClient
+	gate    folderGate
 	settle  *settleWatch
 	waiters *inboxWaiters
 	limits  *sendLimiter
 	now     func() time.Time
+
+	folderMu sync.Mutex // one change of a session's folders at a time
 }
 
 // NewHandler wires the tools to the conversation store and the host's wake entry.
@@ -135,6 +139,12 @@ var tools = []toolSpec{
 		risk:   harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_SYSTEM_EXEC,
 	},
 	{
+		name: addFolderTool, title: "Add Folder", description: addFolderDescription,
+		schema: `{"type":"object","properties":{"path":{"type":"string","description":"Absolute path of an existing folder"},` + schemaMachineField + `,"reason":{"type":"string","description":"What your user asked for that needs it, one sentence"}},"required":["path","reason"]}`,
+		// Not a command: harness decides on the folder itself, which it only knows once the path is resolved.
+		risk: harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_WORKSPACE_WRITE,
+	},
+	{
 		name: "vantaloom_session_rename", title: "Rename Session", description: sessionRenameDescription,
 		schema: `{"type":"object","properties":{"session_id":{"type":"string","description":"The session to rename (default: your own)"},` + schemaMachineField + `,"title":{"type":"string","description":"The new title, one line"}},"required":["title"]}`,
 		risk:   harnessv1.CapabilityRiskLevel_CAPABILITY_RISK_LEVEL_SYSTEM_EXEC,
@@ -173,6 +183,7 @@ func (h *Handler) InvokeCapabilityTool(ctx context.Context, req *connect.Request
 	if len(raw) == 0 {
 		raw = []byte(`{}`)
 	}
+	call := &toolCall{InvokeCapabilityToolRequest: msg}
 	var text string
 	var err error
 	if caller == "" {
@@ -192,7 +203,9 @@ func (h *Handler) InvokeCapabilityTool(ctx context.Context, req *connect.Request
 		case "vantaloom_session_fork":
 			text, err = h.runSessionFork(ctx, caller, raw)
 		case "vantaloom_session_create":
-			text, err = h.runSessionCreate(ctx, caller, raw)
+			text, err = h.runSessionCreate(ctx, call, raw)
+		case addFolderTool:
+			text, err = h.runAddFolder(ctx, call, raw)
 		case "vantaloom_session_rename":
 			text, err = h.runSessionRename(ctx, caller, raw)
 		case "vantaloom_session_archive":
@@ -201,8 +214,13 @@ func (h *Handler) InvokeCapabilityTool(ctx context.Context, req *connect.Request
 			err = errUnknownTool(msg.GetToolName())
 		}
 	}
+	out := &harnessv1.InvokeCapabilityToolResponse{ContentText: text}
 	if err != nil {
-		return connect.NewResponse(&harnessv1.InvokeCapabilityToolResponse{ContentText: err.Error(), IsError: true}), nil
+		out.ContentText, out.IsError = err.Error(), true
 	}
-	return connect.NewResponse(&harnessv1.InvokeCapabilityToolResponse{ContentText: text}), nil
+	res := connect.NewResponse(out)
+	if call.trail != "" {
+		res.Header().Set(approvalTrailHeader, call.trail)
+	}
+	return res, nil
 }

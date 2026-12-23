@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -51,10 +52,11 @@ type approvalTrail struct {
 	// GateError: auto-approval was asked and could not answer.
 	GateError string          `json:"gateError,omitempty"`
 	Record    json.RawMessage `json:"record,omitempty"`
+	byUser    bool            // the user answered the card auto-approval asked for
 }
 
 // trailSlot collects the trail of one call. The first decision is the call's own; what a tool asks for while it
-// already runs does not replace it.
+// already runs does not replace it, unless that settles the call (takeTrail).
 type trailSlot struct {
 	mu        sync.Mutex
 	trail     *approvalTrail
@@ -93,6 +95,38 @@ func noteGateError(ctx context.Context, err error) {
 	}
 }
 
+// approvedInPerson: the user answered this call's card.
+func approvedInPerson(ctx context.Context) bool {
+	slot, _ := ctx.Value(trailSlotKey{}).(*trailSlot)
+	if slot == nil {
+		return false
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	return slot.trail != nil && slot.trail.Outcome == trailExecuted && (slot.trail.Source == trailUser || slot.trail.byUser)
+}
+
+// takeTrail: the running tool had to ask once more (a folder outside the available ones), and that decided.
+func takeTrail(ctx context.Context, h http.Header) {
+	slot, _ := ctx.Value(trailSlotKey{}).(*trailSlot)
+	raw := h.Get(approvalTrailHeader)
+	if slot == nil || raw == "" {
+		return
+	}
+	b, err := base64.StdEncoding.DecodeString(raw)
+	t := &approvalTrail{}
+	if err == nil {
+		err = json.Unmarshal(b, t)
+	}
+	if err != nil {
+		log.Printf("[harness] a tool's approval trail is unreadable: %v", err)
+		return
+	}
+	slot.mu.Lock()
+	defer slot.mu.Unlock()
+	slot.trail = t
+}
+
 // writeTo puts the trail on the response (nothing when the call needed no approval: a read, an edit the mode allows).
 func (s *trailSlot) writeTo(h http.Header) {
 	s.mu.Lock()
@@ -119,6 +153,7 @@ func noteGateRecord(ctx context.Context, rec *aav1.GateRecord, outcome aav1.Gate
 	if gateErr != nil {
 		t.GateError = gateErr.Error()
 	}
+	t.byUser = rec.GetDecidedBy() == "user"
 	if rec.GetGate() != "" {
 		rec = proto.CloneOf(rec)
 		rec.Command, rec.ConversationId, rec.ToolCallId = "", "", ""

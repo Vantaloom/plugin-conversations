@@ -5,17 +5,17 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
 
+	"vantaloom.dev/plugins/conversations/workfolder"
 	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
+	"vantaloom.dev/sdk/go/harness"
 	"vantaloom.dev/sdk/go/node"
 )
 
@@ -24,7 +24,8 @@ const sessionCreateDescription = "Create a new Vantaloom session — ONLY when y
 	"The new session is a top-level session with your agent and launch settings (connection mode, model, allowed models) — or " +
 	"those of `same_agent_as`, or optional `agent` / `model` overrides — on this machine or an authorized `machine` from your " +
 	"`accessible_machines`. You may grant it a subset of your `accessible_machines`. `folders`: absolute paths of folders on the " +
-	"target machine (or `machine://<nodeId>/<path>` URIs); omit to inherit your folders on that machine. `title`: its title. " +
+	"target machine (or `machine://<nodeId>/<path>` URIs); omit to inherit your folders on that machine; ones you cannot use " +
+	"yourself are decided on like in vantaloom_add_folder. `title`: its title. " +
 	"`message`: its first message, delivered as a message from you like vantaloom_session_send; with `notify_on_response: true` " +
 	"you are notified once when it settles. Omit `message` to leave the session idle for your user. Your user approves the creation first."
 
@@ -40,7 +41,8 @@ type createArgs struct {
 	Notify             bool     `json:"notify_on_response"`
 }
 
-func (h *Handler) runSessionCreate(ctx context.Context, caller string, raw []byte) (string, error) {
+func (h *Handler) runSessionCreate(ctx context.Context, call *toolCall, raw []byte) (string, error) {
+	caller := strings.TrimSpace(call.GetConversationId())
 	var p createArgs
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return "", err
@@ -115,7 +117,7 @@ func (h *Handler) runSessionCreate(ctx context.Context, caller string, raw []byt
 		activeModel = tmpl.GetActiveModelId()
 	}
 
-	folders, remoteMounts, inherited, err := h.createSessionWorkspaces(ctx, p.Folders, me, targetNode, callerAllowedRemotes)
+	folders, remoteMounts, outside, inherited, err := h.createSessionWorkspaces(ctx, call, p.Folders, me, targetNode, callerAllowedRemotes)
 	if err != nil {
 		return "", err
 	}
@@ -123,6 +125,16 @@ func (h *Handler) runSessionCreate(ctx context.Context, caller string, raw []byt
 		return "", err
 	}
 	remoteMounts = preserveReadOnlyRemoteSubmounts(me, selfID, targetNode, selfID, childAccessible, remoteMounts)
+	var notes []string
+	for _, r := range outside {
+		note, err := h.requestFolders(ctx, call, newSessionFoldersTitle(title), *r)
+		if err != nil {
+			return "", fmt.Errorf("the session was not created; it was to use %s, outside your own folders: %w", strings.Join(r.Folders, "; "), err)
+		}
+		if note != "" {
+			notes = append(notes, note)
+		}
+	}
 
 	tmplNode := tmpl.GetNodeId()
 	if strings.TrimSpace(tmplNode) == "" {
@@ -194,19 +206,28 @@ func (h *Handler) runSessionCreate(ctx context.Context, caller string, raw []byt
 	}
 	if text == "" {
 		b.WriteString("It is idle: nothing runs there until its user — or you, with vantaloom_session_send — sends it a message.")
-		return b.String(), nil
+	} else {
+		b.WriteString(h.startCreated(ctx, me, targetNode, created, text, p.Notify))
 	}
-	b.WriteString(h.startCreated(ctx, me, targetNode, created, text, p.Notify))
-	return b.String(), nil
+	return harness.AppendApprovalNote(b.String(), strings.Join(notes, "\n")), nil
 }
 
+func newSessionFoldersTitle(title string) string {
+	if title == "" {
+		return "新会话使用文件夹"
+	}
+	return "新会话「" + title + "」使用文件夹"
+}
+
+// createSessionWorkspaces: outside are the given folders the calling session may not use itself, by machine.
 func (h *Handler) createSessionWorkspaces(
 	ctx context.Context,
+	call *toolCall,
 	given []string,
 	me *conversationsv1.ConversationItem,
 	targetNode string,
 	callerAllowedRemotes []string,
-) (folders []string, remoteMounts []*commonv1.MachinePath, inherited bool, err error) {
+) (folders []string, remoteMounts []*commonv1.MachinePath, outside []*folderRequest, inherited bool, err error) {
 	selfID := h.selfNodeID()
 	isTargetLocal := node.IsLocal(targetNode, selfID)
 
@@ -224,7 +245,7 @@ func (h *Handler) createSessionWorkspaces(
 					ReadOnly: rm.GetReadOnly(),
 				})
 			}
-			return append([]string(nil), me.GetWorkspaceRoots()...), clonedMounts, true, nil
+			return append([]string(nil), me.GetWorkspaceRoots()...), clonedMounts, nil, true, nil
 		}
 		_, mounts, _ := node.PartitionWorkspaces(me.GetWorkspaceRoots(), me.GetRemoteWorkspaces(), selfID)
 		for _, m := range mounts {
@@ -232,93 +253,67 @@ func (h *Handler) createSessionWorkspaces(
 				folders = append(folders, strings.TrimSpace(m.GetPath()))
 			}
 		}
-		return folders, nil, false, nil
+		return folders, nil, nil, false, nil
 	}
 
-	seen := map[string]bool{}
+	fail := func(err error) ([]string, []*commonv1.MachinePath, []*folderRequest, bool, error) {
+		return nil, nil, nil, false, err
+	}
+	ask := func(machine, dir string) {
+		i := slices.IndexFunc(outside, func(r *folderRequest) bool { return r.Machine == machine })
+		if i < 0 {
+			i, outside = len(outside), append(outside, &folderRequest{Tool: "vantaloom_session_create", Machine: machine})
+		}
+		outside[i].Folders = append(outside[i].Folders, dir)
+	}
+	mine := h.callerFolders(call, me)
 	for _, raw := range given {
 		dir := strings.TrimSpace(raw)
 		if dir == "" {
 			continue
 		}
-		uriNode, uriPath, isRemoteURI := node.ParseWorkspaceURI(dir, selfID)
-		if isRemoteURI || strings.HasPrefix(strings.ToLower(dir), "machine://") {
+		onNode := targetNode
+		if strings.HasPrefix(strings.ToLower(dir), "machine://") {
+			uriNode, uriPath, _ := node.ParseWorkspaceURI(dir, selfID)
 			resNode, rErr := h.resolveMachineID(ctx, uriNode)
 			if rErr != nil {
-				return nil, nil, false, rErr
+				return fail(rErr)
 			}
 			if !node.IsLocal(resNode, selfID) && !slices.Contains(callerAllowedRemotes, resNode) {
-				return nil, nil, false, fmt.Errorf("access denied: folder %q targets machine %q outside accessible_machine_ids", dir, resNode)
+				return fail(fmt.Errorf("access denied: folder %q targets machine %q outside accessible_machine_ids", dir, resNode))
 			}
-			if !node.IsAbsAnyOS(uriPath) {
-				return nil, nil, false, fmt.Errorf("folder %q is not an absolute path", dir)
-			}
-			if resNode == targetNode || (node.IsLocal(resNode, selfID) && isTargetLocal) {
-				if isTargetLocal {
-					clean := filepath.Clean(uriPath)
-					if info, sErr := os.Stat(clean); sErr != nil {
-						return nil, nil, false, fmt.Errorf("folder %q: %w", clean, sErr)
-					} else if !info.IsDir() {
-						return nil, nil, false, fmt.Errorf("%q is a file, not a folder", clean)
-					}
-					uriPath = clean
-				} else {
-					ro, mErr := h.authorizeRemoteMountPath(me, resNode, uriPath)
-					if mErr != nil {
-						return nil, nil, false, mErr
-					}
-					if ro {
-						return nil, nil, false, fmt.Errorf("access denied: folder %q is mounted read-only on machine %q", dir, resNode)
-					}
-				}
-				if !seen[uriPath] {
-					seen[uriPath] = true
-					folders = append(folders, uriPath)
-				}
-			} else {
-				ro, mErr := h.authorizeRemoteMountPath(me, resNode, uriPath)
-				if mErr != nil {
-					return nil, nil, false, mErr
-				}
-				remoteMounts = append(remoteMounts, &commonv1.MachinePath{NodeId: resNode, Path: uriPath, ReadOnly: ro})
-			}
-			continue
+			onNode, dir = resNode, uriPath
 		}
-
-		if isTargetLocal {
-			if !filepath.IsAbs(dir) {
-				return nil, nil, false, fmt.Errorf("folder %q is not an absolute path", dir)
+		readOnly := false
+		if node.IsLocal(onNode, selfID) {
+			if dir, err = workfolder.Resolve(dir); err != nil {
+				return fail(err)
 			}
-			dir = filepath.Clean(dir)
-			info, statErr := os.Stat(dir)
-			if statErr != nil {
-				return nil, nil, false, fmt.Errorf("folder %q: %w", dir, statErr)
-			}
-			if !info.IsDir() {
-				return nil, nil, false, fmt.Errorf("%q is a file, not a folder", dir)
+			if !workfolder.Within(mine, dir) {
+				ask("", dir)
 			}
 		} else {
-			// Remote target machine: never run caller-OS filepath.IsAbs / filepath.Clean / os.Stat!
-			if !node.IsAbsAnyOS(dir) {
-				return nil, nil, false, fmt.Errorf("folder %q is not an absolute path", dir)
+			var beyond bool
+			if dir, readOnly, beyond, err = h.remoteFolder(me, onNode, dir); err != nil {
+				return fail(err)
 			}
-			ro, mErr := h.authorizeRemoteMountPath(me, targetNode, dir)
-			if mErr != nil {
-				return nil, nil, false, mErr
-			}
-			if ro {
-				return nil, nil, false, fmt.Errorf("access denied: folder %q is mounted read-only on machine %q", dir, targetNode)
+			if beyond {
+				ask(onNode, dir)
 			}
 		}
-		if !seen[dir] {
-			seen[dir] = true
+		switch {
+		case !sameMachineNode(onNode, targetNode, selfID):
+			remoteMounts = append(remoteMounts, &commonv1.MachinePath{NodeId: onNode, Path: dir, ReadOnly: readOnly})
+		case readOnly:
+			return fail(fmt.Errorf("access denied: folder %q is mounted read-only on machine %q", dir, onNode))
+		case !slices.Contains(folders, dir):
 			folders = append(folders, dir)
 		}
 	}
 	if len(folders) == 0 && len(remoteMounts) == 0 {
-		return nil, nil, false, errors.New("folders has no folder in it; omit it to use your own folders")
+		return fail(errors.New("folders has no folder in it; omit it to use your own folders"))
 	}
-	return folders, remoteMounts, false, nil
+	return folders, remoteMounts, outside, false, nil
 }
 
 func (h *Handler) startCreated(ctx context.Context, me *conversationsv1.ConversationItem, targetNode string, created *conversationsv1.ConversationItem, text string, notify bool) string {
