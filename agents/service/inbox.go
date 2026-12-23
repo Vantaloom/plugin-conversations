@@ -31,7 +31,7 @@ type inboxState struct {
 	fired       map[string]map[string]bool             // scheduled ids whose condition was met mid-turn
 	timers      map[string]map[string]*time.Timer      // armed delay triggers
 	matchers    map[string]map[string]string           // output_match patterns per item id
-	starting    map[string]int                         // StartTurn calls not yet registered as the active turn
+	starting    map[string]map[*startingTurn]struct{}  // StartTurn calls not yet registered as the active turn
 	timerLease  func()                                 // releases the kernel lease held while any timer is armed
 }
 
@@ -43,29 +43,63 @@ func newInboxState() *inboxState {
 		fired:       map[string]map[string]bool{},
 		timers:      map[string]map[string]*time.Timer{},
 		matchers:    map[string]map[string]string{},
-		starting:    map[string]int{},
+		starting:    map[string]map[*startingTurn]struct{}{},
 	}
 }
 
-func (h *Handler) markTurnStarting(convID string) func() {
+// startingTurn is a StartTurn call whose turn is not the active one yet: reading the record, listing tools, launching
+// the agent, waiting for the turn before it. ctx ends when the conversation is stopped meanwhile.
+type startingTurn struct {
+	ctx  context.Context
+	stop context.CancelFunc
+}
+
+func (t *startingTurn) stopped() bool { return t.ctx.Err() != nil }
+
+// markTurnStarting: registered is called once the turn is the active one (or will not be).
+func (h *Handler) markTurnStarting(convID string) (t *startingTurn, registered func()) {
+	t = &startingTurn{}
+	t.ctx, t.stop = context.WithCancel(context.Background())
 	if h.inbox == nil {
-		return func() {}
+		return t, func() {}
 	}
 	h.inbox.mu.Lock()
-	h.inbox.starting[convID]++
-	h.inbox.mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			h.inbox.mu.Lock()
-			if h.inbox.starting[convID] > 1 {
-				h.inbox.starting[convID]--
-			} else {
-				delete(h.inbox.starting, convID)
-			}
-			h.inbox.mu.Unlock()
-		})
+	defer h.inbox.mu.Unlock()
+	if h.inbox.starting[convID] == nil {
+		h.inbox.starting[convID] = map[*startingTurn]struct{}{}
 	}
+	h.inbox.starting[convID][t] = struct{}{}
+	return t, func() {
+		h.inbox.mu.Lock()
+		defer h.inbox.mu.Unlock()
+		delete(h.inbox.starting[convID], t)
+		if len(h.inbox.starting[convID]) == 0 {
+			delete(h.inbox.starting, convID)
+		}
+	}
+}
+
+// stopStartingTurns stops what is on its way to being a turn, reporting whether there was anything.
+func (h *Handler) stopStartingTurns(convID string) bool {
+	if h.inbox == nil {
+		return false
+	}
+	h.inbox.mu.Lock()
+	defer h.inbox.mu.Unlock()
+	for t := range h.inbox.starting[convID] {
+		t.stop()
+	}
+	return len(h.inbox.starting[convID]) > 0
+}
+
+// turnStoppedInStart settles a turn that was stopped before it became the active one.
+func (h *Handler) turnStoppedInStart(convID string) {
+	if h.conversationBusy(convID) {
+		return // another turn has taken over
+	}
+	h.holdWakes(convID) // the start may have lifted the stop's hold
+	h.setConversationRunning(convID, false, false)
+	h.subagentTurnEnded(convID, nil, true, "")
 }
 
 func inboxEligible(convID string) bool {

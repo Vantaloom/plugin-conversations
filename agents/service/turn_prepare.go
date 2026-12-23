@@ -19,7 +19,7 @@ import (
 func (h *Handler) StartTurn(
 	ctx context.Context,
 	req *connect.Request[acphostv1.StartTurnRequest],
-) (*connect.Response[acphostv1.StartTurnResponse], error) {
+) (started *connect.Response[acphostv1.StartTurnResponse], startErr error) {
 	convID := strings.TrimSpace(req.Msg.GetConversationId())
 	if convID == "" {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("conversation_id is required"))
@@ -47,15 +47,25 @@ func (h *Handler) StartTurn(
 	} else {
 		h.reopenConversation(convID)
 	}
-	// Busy for the inbox from here until runTurn registers the turn (inbox.go markTurnStarting).
-	registered := h.markTurnStarting(convID)
+	// Busy for the inbox from here until runTurn registers the turn, and stoppable (inbox.go markTurnStarting): until
+	// then a stop finds no active turn to cancel.
+	starting, registered := h.markTurnStarting(convID)
 	lk.Unlock()
 	releaseOnReturn := true
 	defer func() {
-		if releaseOnReturn {
-			registered()
+		if !releaseOnReturn {
+			return
 		}
+		registered()
+		if starting.stopped() && startErr != nil {
+			h.turnStoppedInStart(convID)
+			startErr = connect.NewError(connect.CodeCanceled, context.Canceled)
+		}
+		starting.stop()
 	}()
+	ctx, cancelStart := context.WithCancel(ctx)
+	defer cancelStart()
+	defer context.AfterFunc(starting.ctx, cancelStart)()
 
 	contract, prefixHash := h.fetchHarnessContractAndHash(ctx, convID)
 
@@ -101,6 +111,9 @@ func (h *Handler) StartTurn(
 		}
 	}
 
+	if starting.stopped() {
+		return nil, context.Canceled // before the inbox is handed to a turn that will not be
+	}
 	// The settings this turn starts with are the request's (a host-started turn had the composer's picks laid over
 	// it already): the stored picks are spent (next_turn_settings.go).
 	if err := h.nextTurn.clear(convID); err != nil {
@@ -181,6 +194,9 @@ func (h *Handler) StartTurn(
 	}
 	exclSource := h.officialExcludedSource(ctx, turnBaseRtID, reqTrack, ovState)
 	toolView, viewErr := h.refreshMCPView(ctx, convID, reqTrack, exclSource)
+	if starting.stopped() {
+		return nil, context.Canceled
+	}
 	if viewErr != nil {
 		h.setConversationRunning(convID, false, false)
 		h.appendStructuredTurnError(convID, turnReq.GetRoundId(), "", turnReq.GetRuntimeId(),
@@ -265,7 +281,7 @@ func (h *Handler) StartTurn(
 		launchCancel()
 
 		if err != nil {
-			if errors.Is(err, context.Canceled) || wasAbortedByCancelTurn || launchStopped {
+			if errors.Is(err, context.Canceled) || starting.stopped() || wasAbortedByCancelTurn || launchStopped {
 				h.setConversationRunning(convID, false, false)
 				return nil, connect.NewError(connect.CodeCanceled, err)
 			}
@@ -281,7 +297,7 @@ func (h *Handler) StartTurn(
 			h.setConversationRunning(convID, false, false)
 			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 		}
-		if wasAbortedByCancelTurn {
+		if wasAbortedByCancelTurn || starting.stopped() {
 			spawned.closeNow()
 			h.setConversationRunning(convID, false, false)
 			return nil, connect.NewError(connect.CodeCanceled, context.Canceled)
@@ -328,7 +344,8 @@ func (h *Handler) StartTurn(
 	releaseOnReturn = false // runTurn releases it once the turn is registered
 	go func() {
 		defer h.turnWG.Done()
-		_, _ = sess.runTurn(withTurnRetry(context.Background(), retry), turnReq, registered)
+		defer starting.stop()
+		_, _ = sess.runTurn(withTurnRetry(starting.ctx, retry), turnReq, registered)
 	}()
 
 	return connect.NewResponse(&acphostv1.StartTurnResponse{
@@ -353,7 +370,7 @@ func (h *Handler) CancelTurn(
 	delete(h.launchCancels, convID)
 	h.sessMu.Unlock()
 
-	cancelled := false
+	cancelled := h.stopStartingTurns(convID)
 	if inflight != nil {
 		inflight.cancel()
 		cancelled = true

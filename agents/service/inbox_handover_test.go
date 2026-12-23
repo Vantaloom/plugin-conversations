@@ -163,7 +163,7 @@ func TestRefreshInboxWaitsForATurnBeingStarted(t *testing.T) {
 		{Id: "q-quick", Kind: inboxKindInterjection, Content: "and also the README"},
 	}}
 	h := inboxHandler(t, store)
-	registered := h.markTurnStarting("c1")
+	_, registered := h.markTurnStarting("c1")
 	if !h.conversationBusy("c1") {
 		t.Fatal("a turn being started must count as busy")
 	}

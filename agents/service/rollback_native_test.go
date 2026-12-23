@@ -164,7 +164,7 @@ func TestRollbackContextNativeSuccessFallbackAndConcurrency(t *testing.T) {
 	}
 
 	// 2. Active turn rejects RollbackContext cleanly with CodeFailedPrecondition.
-	releaseTurn := h.markTurnStarting("conv-rb-1")
+	_, releaseTurn := h.markTurnStarting("conv-rb-1")
 	_, busyErr := h.RollbackContext(ctx, connect.NewRequest(&acphostv1.RollbackContextRequest{
 		ConversationId: "conv-rb-1",
 		RoundId:        "r2",
@@ -183,7 +183,7 @@ func TestRollbackContextNativeSuccessFallbackAndConcurrency(t *testing.T) {
 			defer wg.Done()
 			lk := h.convMutationLock("conv-rb-1")
 			lk.Lock()
-			rel := h.markTurnStarting("conv-rb-1")
+			_, rel := h.markTurnStarting("conv-rb-1")
 			lk.Unlock()
 			time.Sleep(time.Millisecond)
 			rel()

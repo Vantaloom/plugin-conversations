@@ -209,7 +209,7 @@ func trackModeFromRecord(track string) acphostv1.AgentTrackMode {
 func (h *Handler) conversationBusy(convID string) bool {
 	if h.inbox != nil {
 		h.inbox.mu.Lock()
-		starting := h.inbox.starting[convID] > 0
+		starting := len(h.inbox.starting[convID]) > 0
 		h.inbox.mu.Unlock()
 		if starting {
 			return true

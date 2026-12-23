@@ -62,8 +62,14 @@ type turnState struct {
 // runTurn runs one prompt turn. registered (may be nil) is called once the turn is the session's active turn, or when
 // runTurn gives up before that.
 func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTurnRequest, registered func()) (string, error) {
-	if registered != nil {
-		defer registered()
+	if registered == nil {
+		registered = func() {}
+	}
+	defer registered()
+	stoppedInStart := func() (string, error) {
+		registered()
+		s.host.turnStoppedInStart(s.conversationID)
+		return "cancelled", ctx.Err()
 	}
 	releaseLease := s.host.env.AcquireLease("acp.turn:" + s.conversationID)
 	defer releaseLease()
@@ -83,12 +89,16 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		select {
 		case <-prevDone:
 		case <-ctx.Done():
-			return "cancelled", ctx.Err()
+			return stoppedInStart()
 		case <-time.After(4 * time.Second):
 		}
 	}
 
 	s.mu.Lock()
+	if ctx.Err() != nil {
+		s.mu.Unlock()
+		return stoppedInStart()
+	}
 	if s.closed {
 		s.mu.Unlock()
 		return "", errors.New("acp session is closed")
@@ -130,9 +140,7 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 	s.turnsStarted++
 	s.lastTurnDone = ts.doneCh
 	s.mu.Unlock()
-	if registered != nil {
-		registered()
-	}
+	registered()
 
 	if len(supersededTools) > 0 {
 		failedStatus := "failed"

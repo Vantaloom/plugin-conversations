@@ -273,7 +273,14 @@ func (h *Handler) runSubagent(ctx context.Context, spec subagentSpec) (*acp.Suba
 	} else {
 		_, err = h.StartTurn(hostStartedTurn(context.Background()), connect.NewRequest(req))
 	}
-	if err != nil {
+	if connect.CodeOf(err) == connect.CodeCanceled {
+		// Stopped while it was starting, by its user or with its caller: it ends like any stopped turn.
+		h.subagentTurnEnded(childID, nil, true, "")
+		if spec.background {
+			out.Status, out.Note = subagentStopped, "It was stopped before it started."
+			return out, nil
+		}
+	} else if err != nil {
 		h.endSubagent(rec, subagentOutcome{status: subagentFailed, note: "It could not start: " + err.Error()})
 		if spec.background {
 			out.Status, out.Note = subagentFailed, "It could not start: "+err.Error()
