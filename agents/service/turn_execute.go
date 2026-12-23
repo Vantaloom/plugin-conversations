@@ -296,11 +296,16 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 	_, folders := s.folders()
 	wirePrompt += s.host.promptReferences(ctx, s.conversationID, req.GetPromptText(), folders, s.host.scratchpadOf(s.conversationID))
 	// Skills / memory / task-mode that changed since this agent process was last told (turn_context.go).
+	told := s.toldContext()
 	ctxText, ctxErr := s.turnContextText(ctx, req.GetPromptText())
 	if ctxErr != nil {
 		close(stopFlusher)
 		<-flushDone
-		s.settlePrompt(ts, history)
+		if history != "" {
+			s.mu.Lock()
+			s.pendingHandoffPreamble = history
+			s.mu.Unlock()
+		}
 		s.finalizeTurn(seq, ctxErr)
 		return "error", ctxErr
 	}
@@ -319,7 +324,7 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		if promptMeta == nil {
 			promptMeta = map[string]any{}
 		}
-		promptMeta["roundId"] = s.notePrompt(ts.roundID, history, retry != nil && retry.resumes)
+		promptMeta["roundId"] = s.notePrompt(ts.roundID, history, retry != nil && retry.resumes, told)
 	}
 	promptBlocks := append([]acp.ContentBlock{acp.TextBlock(wirePrompt)}, attachImages...)
 
@@ -482,7 +487,11 @@ func (s *managedACPSession) trySteerInFlight(ctx context.Context, ts *turnState,
 		s.mu.Lock()
 		if ts.roundID != prevRoundID {
 			// The agent files it under the prompt it interrupted: it does not know this round by its id.
-			s.prompts = append(s.prompts, sentPrompt{roundID: ts.roundID, wireID: ts.roundID})
+			steered := sentPrompt{roundID: ts.roundID, wireID: ts.roundID}
+			if n := len(s.prompts); n > 0 {
+				steered.told = s.prompts[n-1].told
+			}
+			s.prompts = append(s.prompts, steered)
 		}
 		if ts.reqSnap != nil {
 			ts.reqSnap.ModeId = ts.modeID // what this turn starts from here on (sub-agents, the inbox) runs in the new mode

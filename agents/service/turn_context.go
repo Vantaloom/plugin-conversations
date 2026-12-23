@@ -204,11 +204,15 @@ func skillMarksForAgent(text string) string {
 }
 
 // clearInjectedTurnContext forgets the fingerprints told to this session so the very next turn after an in-process
-// context compaction re-injects all active turn-context blocks (including L82 <vantaloom_task_mode>).
+// context compaction re-injects all active turn-context blocks (including L82 <vantaloom_task_mode>). What earlier
+// prompts had told is gone with them (prompt_log.go).
 func (s *managedACPSession) clearInjectedTurnContext() {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	clear(s.injectedContext)
-	s.mu.Unlock()
+	for i := range s.prompts {
+		s.prompts[i].told = nil
+	}
 }
 
 // setReadableDirs records the folders a turn-context provider points the agent at (its skills, its memory); file

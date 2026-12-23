@@ -15,6 +15,7 @@ import (
 
 	"connectrpc.com/connect"
 
+	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
@@ -442,5 +443,42 @@ func TestTimelineRollbackKeepsTheLiveAgent(t *testing.T) {
 	seen := b.seen()
 	if launch := seen[len(seen)-2]; launch.What != "launch" || len(launch.Prior) != 0 {
 		t.Fatalf("started over with %+v", launch)
+	}
+}
+
+// What the agent was told in the rounds it still has is not told again after a failure, a retry or a rollback; what
+// went away with them is.
+func TestTurnContextIsRepeatedOnlyWhenItIsGone(t *testing.T) {
+	b := newBrittleHost(t, nativeRelay)
+	b.store.convs["c"].RemoteWorkspaces = []*commonv1.MachinePath{{NodeId: "node-lab", Path: "/srv/work"}}
+	b.script(brittleStep{Fail: "HTTP 503 overloaded"}, brittleStep{}, brittleStep{Fail: "HTTP 503 overloaded"}, brittleStep{})
+	told := func(when string, want bool) {
+		t.Helper()
+		if got := strings.Contains(b.last().Text, "<vantaloom_machines>"); got != want {
+			t.Fatalf("%s: told the machines = %v, want %v", when, got, want)
+		}
+	}
+	b.message("r1", "first")
+	b.turn("r1", "first")
+	told("the first prompt", true)
+	b.turn("r1", "first")
+	told("the prompt that told it failed whole", true)
+	b.message("r2", "second")
+	b.turn("r2", "second")
+	told("nothing changed", false)
+	b.turn("r2", "second")
+	told("a later prompt failed whole", false)
+	b.message("r3", "third")
+	b.turn("r3", "third")
+	b.rollBack("r2")
+	b.message("r4", "fourth")
+	b.turn("r4", "fourth")
+	told("rolled back to a round after it", false)
+	b.rollBack("r1")
+	b.message("r5", "fifth")
+	b.turn("r5", "fifth")
+	told("rolled back to before it", true)
+	if last := b.last(); last.PID != b.seen()[0].PID {
+		t.Fatal("the agent was started over")
 	}
 }

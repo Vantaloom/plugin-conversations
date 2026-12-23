@@ -2,6 +2,7 @@ package service
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -16,11 +17,13 @@ type sentPrompt struct {
 	roundID string
 	wireID  string // _meta.roundId
 	history string // the earlier conversation it carried (history_handoff.go), "" when the agent had it already
+	// told is the turn context the agent had before this prompt: what still stands when the prompt is taken back.
+	told map[string]string
 }
 
 // notePrompt records a prompt about to be sent and returns the id it goes out under. resumes: the round began before
 // this prompt; a process that knows its beginning only from the replayed history cannot take it back by itself.
-func (s *managedACPSession) notePrompt(roundID, history string, resumes bool) string {
+func (s *managedACPSession) notePrompt(roundID, history string, resumes bool, told map[string]string) string {
 	roundID = strings.TrimSpace(roundID)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -38,7 +41,7 @@ func (s *managedACPSession) notePrompt(roundID, history string, resumes bool) st
 	if attempts > 0 && roundID != "" {
 		wireID = fmt.Sprintf("%s#%d", roundID, attempts+1)
 	}
-	s.prompts = append(s.prompts, sentPrompt{roundID: roundID, wireID: wireID, history: history})
+	s.prompts = append(s.prompts, sentPrompt{roundID: roundID, wireID: wireID, history: history, told: told})
 	return wireID
 }
 
@@ -46,17 +49,18 @@ func (s *managedACPSession) notePrompt(roundID, history string, resumes bool) st
 // of its steps finished, and with it what the prompt had brought along: that goes out again with the next one.
 func (s *managedACPSession) settlePrompt(ts *turnState, history string) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	for _, tc := range ts.openTools {
-		if tc.status == "done" {
-			s.mu.Unlock()
+		if tc.status != "running" && tc.status != "pending" {
 			return
 		}
 	}
 	if history != "" {
 		s.pendingHandoffPreamble = history
 	}
-	s.mu.Unlock()
-	s.clearInjectedTurnContext()
+	if n := len(s.prompts); n > 0 {
+		s.injectedContext = maps.Clone(s.prompts[n-1].told)
+	}
 }
 
 // wireRollback words a rollback with the ids this process's prompts went out under.
@@ -91,6 +95,7 @@ func (s *managedACPSession) wireRollback(params acp.SessionRollbackParams) acp.S
 // turn context they told, and the size measured with them. The earlier conversation one of them carried is due again.
 func (s *managedACPSession) forgetPrompts(kept []string) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.pendingHandoffPreamble = ""
 	cut := slices.IndexFunc(s.prompts, func(p sentPrompt) bool { return !slices.Contains(kept, p.roundID) })
 	if cut >= 0 {
@@ -100,9 +105,14 @@ func (s *managedACPSession) forgetPrompts(kept []string) {
 				break
 			}
 		}
+		s.injectedContext = maps.Clone(s.prompts[cut].told)
 		s.prompts = s.prompts[:cut]
 	}
-	s.mu.Unlock()
-	s.clearInjectedTurnContext()
-	s.forgetMeasuredContextUsage()
+}
+
+// toldContext is the turn context this agent has now.
+func (s *managedACPSession) toldContext() map[string]string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.injectedContext)
 }

@@ -131,6 +131,7 @@ func (h *Handler) rollBackLiveSession(ctx context.Context, convID string, params
 		return false
 	}
 	sess.forgetPrompts(kept)
+	sess.forgetMeasuredContextUsage()
 	return true
 }
 
