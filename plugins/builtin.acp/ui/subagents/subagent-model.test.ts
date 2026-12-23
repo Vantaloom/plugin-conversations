@@ -7,6 +7,7 @@ import type { AgentConversationFlowEvent } from "../../../builtin.conversations/
 import {
   runningSubagents,
   subagentAction,
+  subagentContextTokens,
   subagentConversation,
   subagentDispatchInput,
   subagentName,
@@ -107,4 +108,12 @@ test("a sub-agent's own actions read as its own verbs, without a name", () => {
   assert.equal(subagentName(finish), "")
   assert.equal(subagentAction(toParent), "messageParent")
   assert.equal(subagentAction(toChild), "message")
+})
+
+test("上下文用量只写子代理报过的：没报过就不写，窗口没报过只写用量", () => {
+  assert.equal(subagentContextTokens(undefined), "")
+  assert.equal(subagentContextTokens(record("a")), "")
+  assert.equal(subagentContextTokens(record("b", { contextWindowTokens: 272000 })), "")
+  assert.equal(subagentContextTokens(record("c", { contextUsedTokens: 950 })), "950")
+  assert.equal(subagentContextTokens(record("d", { contextUsedTokens: 950, contextWindowTokens: 800 })), "950 / 800")
 })

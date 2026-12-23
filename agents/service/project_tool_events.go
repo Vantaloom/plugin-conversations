@@ -436,17 +436,7 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 		runID := ts.runID
 		s.mu.Unlock()
 
-		attempt := extractMetaInt(u.Meta, "attempt", "retryAttempt")
-		maxRetries := extractMetaInt(u.Meta, "maxRetries", "retryMax", "max_retries")
-		httpStatus := extractMetaInt(u.Meta, "httpStatus", "errorStatus", "error_status")
-		detail := ""
-		if u.Content != nil {
-			detail = strings.TrimSpace(u.Content.Text)
-		}
-		if detail == "" {
-			detail = strings.TrimSpace(u.Title)
-		}
-		s.host.upsertRetryEvent(s.conversationID, roundID, runID, s.runtimeID, evID, detail, attempt, maxRetries, httpStatus)
+		s.host.showRetry(s.conversationID, roundID, runID, s.runtimeID, evID, u)
 
 	default:
 		s.mu.Unlock()

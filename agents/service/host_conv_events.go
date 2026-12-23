@@ -11,6 +11,7 @@ import (
 
 	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
+	"vantaloom.dev/sdk/go/acp"
 )
 
 // ── ConversationsService Event & Status Helpers (`M11`) ──────────────────────
@@ -56,6 +57,21 @@ func (h *Handler) removeConvEvent(convID, evID string) {
 		ConversationId: convID,
 		EventId:        evID,
 	}))
+}
+
+// showRetry puts an agent's api_retry on the conversation: one event per turn, which counts up.
+func (h *Handler) showRetry(convID, roundID, runID, runtimeID, evID string, u acp.NormalizedUpdate) {
+	detail := ""
+	if u.Content != nil {
+		detail = strings.TrimSpace(u.Content.Text)
+	}
+	if detail == "" {
+		detail = strings.TrimSpace(u.Title)
+	}
+	h.upsertRetryEvent(convID, roundID, runID, runtimeID, evID, detail,
+		extractMetaInt(u.Meta, "attempt", "retryAttempt"),
+		extractMetaInt(u.Meta, "maxRetries", "retryMax", "max_retries"),
+		extractMetaInt(u.Meta, "httpStatus", "errorStatus", "error_status"))
 }
 
 func (h *Handler) upsertRetryEvent(

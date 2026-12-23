@@ -162,6 +162,12 @@ func (s *fullRelayConvStore) UpdateConversation(
 	if req.Msg.Unread != nil {
 		c.Unread = req.Msg.GetUnread()
 	}
+	if req.Msg.ContextUsedTokens != nil {
+		c.ContextUsedTokens = req.Msg.GetContextUsedTokens()
+	}
+	if req.Msg.ContextWindowTokens != nil {
+		c.ContextWindowTokens = req.Msg.GetContextWindowTokens()
+	}
 	return connect.NewResponse(&conversationsv1.UpdateConversationResponse{
 		Conversation: c.CloneVT(),
 	}), nil

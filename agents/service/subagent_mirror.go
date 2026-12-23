@@ -30,6 +30,10 @@ type subagentMirror struct {
 	thoughtID string
 	thought   strings.Builder
 	tools     map[string]*mirroredTool
+	retryID   string // the retry event of the turn it is in
+
+	// What it last reported of its context (0: nothing yet).
+	contextUsed, contextWindow uint64
 }
 
 type mirroredTool struct {
@@ -167,6 +171,10 @@ func (s *managedACPSession) mirrorSubagentUpdate(parentToolCallID string, u acp.
 	if m == nil {
 		return
 	}
+	if u.UpdateKind == "usage_update" {
+		s.recordSubagentUsage(m, u) // may come after its turn's end: it does not mean the sub-agent works again
+		return
+	}
 	s.mu.Lock()
 	mode := s.lastTurnMode
 	s.mu.Unlock()
@@ -225,6 +233,31 @@ func (s *managedACPSession) mirrorSubagentUpdate(parentToolCallID string, u acp.
 		s.sealMirrorThoughtLocked(m)
 		s.sealMirrorReplyLocked(m)
 		s.mirrorToolLocked(m, u, mode)
+
+	case "api_retry":
+		if m.retryID == "" {
+			m.retryID = fmt.Sprintf("retry-%s-%d", sanitizePathToken(m.roundID), m.nextSeq())
+		}
+		s.host.showRetry(m.conversationID, m.roundID, "", s.runtimeID, m.retryID, u)
+	}
+}
+
+// recordSubagentUsage shows how full the sub-agent's own context is, as it reports it, on its conversation.
+func (s *managedACPSession) recordSubagentUsage(m *subagentMirror, u acp.NormalizedUpdate) {
+	if u.UsedTokens == 0 {
+		return
+	}
+	unknown, _ := u.Meta["contextWindowUnknown"].(bool)
+	s.mirrorMu.Lock()
+	window := u.SizeTokens
+	if window == 0 && !unknown {
+		window = m.contextWindow
+	}
+	changed := u.UsedTokens != m.contextUsed || window != m.contextWindow
+	m.contextUsed, m.contextWindow = u.UsedTokens, window
+	s.mirrorMu.Unlock()
+	if changed {
+		s.host.writeContextUsage(m.conversationID, u.UsedTokens, window, unknown, contextSegmentsJSON(u.Meta))
 	}
 }
 
@@ -358,7 +391,7 @@ func (s *managedACPSession) finishMirrorLocked(m *subagentMirror, status string)
 	if m.finished {
 		return
 	}
-	m.finished = true
+	m.finished, m.retryID = true, ""
 	s.sealMirrorThoughtLocked(m)
 	s.sealMirrorReplyLocked(m)
 	s.host.setConversationRunning(m.conversationID, false, false)

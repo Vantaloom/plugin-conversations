@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"log"
 	"strings"
 	"time"
 
@@ -26,15 +27,7 @@ func (s *managedACPSession) recordMeasuredContextUsage(used uint64, size uint64,
 	if used == 0 || isInternalProbeConvID(s.conversationID) {
 		return
 	}
-	var segsJSON string
-	if meta != nil {
-		if rawSegs, ok := meta["segments"]; ok && rawSegs != nil {
-			if b, err := json.Marshal(rawSegs); err == nil && string(b) != "null" && string(b) != "[]" {
-				segsJSON = string(b)
-			}
-		}
-	}
-
+	segsJSON := contextSegmentsJSON(meta)
 	unknown, _ := meta["contextWindowUnknown"].(bool)
 	s.mu.Lock()
 	if size == 0 && !unknown {
@@ -57,21 +50,44 @@ func (s *managedACPSession) recordMeasuredContextUsage(used uint64, size uint64,
 	if !changed || s.host.convClient == nil {
 		return
 	}
+	s.host.writeContextUsage(s.conversationID, used, finalWin, unknown, segsJSON)
+	s.host.evaluateContextGuardian(s, used, finalWin, "usage")
+}
+
+func contextSegmentsJSON(meta map[string]any) string {
+	rawSegs, ok := meta["segments"]
+	if !ok || rawSegs == nil {
+		return ""
+	}
+	b, err := json.Marshal(rawSegs)
+	if err != nil || string(b) == "null" || string(b) == "[]" {
+		return ""
+	}
+	return string(b)
+}
+
+// writeContextUsage puts a measured usage on the conversation. A window of 0 is written only when the agent said it
+// does not know it; otherwise the one the conversation has stays.
+func (h *Handler) writeContextUsage(convID string, used, window uint64, windowUnknown bool, segmentsJSON string) {
+	if h.convClient == nil {
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	updReq := &conversationsv1.UpdateConversationRequest{
+	req := &conversationsv1.UpdateConversationRequest{
 		Meta:              &commonv1.CommandMeta{TargetNodeId: "local"},
-		ConversationId:    s.conversationID,
+		ConversationId:    convID,
 		ContextUsedTokens: &used,
 	}
-	if finalWin > 0 || unknown {
-		updReq.ContextWindowTokens = &finalWin
+	if window > 0 || windowUnknown {
+		req.ContextWindowTokens = &window
 	}
-	if segsJSON != "" {
-		updReq.ContextSegmentsJson = &segsJSON
+	if segmentsJSON != "" {
+		req.ContextSegmentsJson = &segmentsJSON
 	}
-	_, _ = s.host.convClient.UpdateConversation(ctx, connect.NewRequest(updReq))
-	s.host.evaluateContextGuardian(s, used, finalWin, "usage")
+	if _, err := h.convClient.UpdateConversation(ctx, connect.NewRequest(req)); err != nil {
+		log.Printf("[acp-host] context usage of %s: %v", convID, err)
+	}
 }
 
 // forgetMeasuredContextUsage: the context was just compacted or rolled back and the agent measured no new size, so the

@@ -291,14 +291,58 @@ func TestCodexSpawnedAgentMirror(t *testing.T) {
 	if child == nil || !store.isRunning(child.GetId()) {
 		t.Fatal("the spawned agent gets a running mirror")
 	}
+	if child.GetContextUsedTokens() != 0 || child.GetContextWindowTokens() != 0 {
+		t.Fatalf("a usage nobody reported: %d of %d", child.GetContextUsedTokens(), child.GetContextWindowTokens())
+	}
 	s.finishSubagentMirrors() // the caller's turn ends
 	s.activeTurn = nil
 	if !store.isRunning(child.GetId()) {
 		t.Fatal("a spawned agent's mirror outlives the caller's turn")
 	}
+
+	// Its request is tried again: one row that counts, on its own conversation.
+	for attempt := 1; attempt <= 2; attempt++ {
+		sub(map[string]any{"sessionUpdate": "api_retry", "content": map[string]any{"type": "text", "text": "HTTP 503 overloaded"},
+			"_meta": map[string]any{"attempt": attempt, "maxRetries": 2, "httpStatus": 503}})
+	}
+	var retries []*conversationsv1.ConversationEventItem
+	for _, ev := range store.events[child.GetId()] {
+		if ev.GetStatus() == "retried" {
+			retries = append(retries, ev)
+		}
+	}
+	if len(retries) != 1 || retries[0].GetKind() != "error" || retries[0].GetDetail() != "HTTP 503 overloaded" || !strings.Contains(retries[0].GetPayloadJson(), `"retryAttempt":2`) {
+		t.Fatalf("retries: %+v", retries)
+	}
+	if len(store.events["parent"]) != 1 {
+		t.Fatalf("the caller's flow got it: %v", eventKinds(store, "parent"))
+	}
+
+	usage := func(used, size int) {
+		u := map[string]any{"sessionUpdate": "usage_update", "used": used}
+		if size > 0 {
+			u["size"] = size
+		}
+		sub(u)
+	}
+	measured := func() [2]uint64 {
+		c := childOf(store, "parent")
+		return [2]uint64{c.GetContextUsedTokens(), c.GetContextWindowTokens()}
+	}
+	usage(12000, 272000)
+	if got := measured(); got != [2]uint64{12000, 272000} {
+		t.Fatalf("usage %v", got)
+	}
 	sub(map[string]any{"sessionUpdate": "agent_message_chunk", "_meta": map[string]any{acp.MetaSubagentEnded: "completed"}})
 	if store.isRunning(child.GetId()) {
 		t.Fatal("its turn ending ends the mirror")
+	}
+	usage(15000, 0) // the last count of a turn may come after its end
+	if got := measured(); got != [2]uint64{15000, 272000} || store.isRunning(child.GetId()) {
+		t.Fatalf("usage %v, running again: %v", got, store.isRunning(child.GetId()))
+	}
+	if p := store.convs["parent"]; p.GetContextUsedTokens() != 0 {
+		t.Fatalf("the caller's own context was given the sub-agent's usage: %d", p.GetContextUsedTokens())
 	}
 	sub(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "More."}})
 	if !store.isRunning(child.GetId()) {

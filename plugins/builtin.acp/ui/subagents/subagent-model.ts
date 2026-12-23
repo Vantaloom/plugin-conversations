@@ -147,6 +147,15 @@ export function subagentConversation(
   return records.find((r) => r.parentConversationId === parentId && r.parentEventId === eventId)
 }
 
+/** 子代理上报的上下文用量（用了多少 / 窗口多大）；没报过用量是空的，没报过窗口只写用量。 */
+export function subagentContextTokens(
+  child: Pick<ConversationRecord, "contextUsedTokens" | "contextWindowTokens"> | undefined
+): string {
+  if (!child?.contextUsedTokens) return ""
+  const used = child.contextUsedTokens.toLocaleString()
+  return child.contextWindowTokens ? `${used} / ${child.contextWindowTokens.toLocaleString()}` : used
+}
+
 export interface RunningSubagent {
   key: string
   name: string

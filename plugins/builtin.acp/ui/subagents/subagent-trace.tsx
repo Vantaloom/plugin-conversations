@@ -21,11 +21,13 @@ import {
   subagentDispatchInput,
   subagentName,
   subagentAlive,
+  subagentContextTokens,
   subagentResult,
 } from "./subagent-model"
 
-function SubagentDetail({ event }: TraceDetailProps) {
+function SubagentDetail({ event, conversationId }: TraceDetailProps) {
   const _t = useT(NS)
+  const contextTokens = subagentContextTokens(subagentConversation(useConversationList(), conversationId, event.id))
   const action = subagentAction(event)
   const input = subagentDispatchInput(event)
   const running = isRunningEvent(event)
@@ -76,6 +78,11 @@ function SubagentDetail({ event }: TraceDetailProps) {
           )}
         </TraceDetailSection>
       )}
+      {contextTokens ? (
+        <TraceDetailSection label={_t("field.contextTokens")}>
+          <p className="text-body tabular-nums text-foreground">{contextTokens}</p>
+        </TraceDetailSection>
+      ) : null}
     </>
   )
 }
