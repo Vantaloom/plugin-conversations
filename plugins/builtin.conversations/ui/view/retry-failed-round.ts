@@ -1,5 +1,6 @@
 import type { AgentInputAttachment } from "../modules/composer/api"
-import type { SendAttachment } from "../modules/conversation-data/api"
+import type { ConversationSendOptions, SendAttachment } from "../modules/conversation-data/api"
+import { isRoundCutUserEvent } from "../modules/conversation-data/round-cut"
 import type { AgentConversationFlowEvent } from "../modules/conversation-flow/api"
 
 import { composerAttachmentsOf } from "./restored-attachments"
@@ -30,73 +31,32 @@ export interface RetryFailedRoundInput {
   modelId: string
   modeId: string
   effort?: string
-  rollbackContext: (conversationId: string, roundId: string) => Promise<void>
-  send: (
-    conversationId: string,
-    text: string,
-    options: {
-      modelId: string
-      modeId: string
-      effort?: string
-      attachments?: SendAttachment[]
-    }
-  ) => void
+  retryRound: (conversationId: string, roundId: string, text: string, options: ConversationSendOptions) => void
   onSelectModelRequired: () => void
-  onRollbackFailed: (err: unknown) => void
   onRetried?: () => void
 }
 
-/**
- * L94 失败轮重试：定位最后一轮主用户消息（排除轮内插话与 Fork 继承的只读历史轮），若该轮以错误收尾或尚未产出完成回复，
- * 先调用 `rollbackContext(id, roundId)` 原子截断失败死轮并清理五家 ACP 热会话残留，成功后再携带原正文与原附件重发。
- */
-export async function retryFailedRound(input: RetryFailedRoundInput): Promise<boolean> {
-  let targetIdx = -1
-  for (let i = input.events.length - 1; i >= 0; i--) {
-    const ev = input.events[i]
-    if (!ev || ev.kind !== "user" || ev.inRound || ev.forkInherited) continue
-    if (ev.title?.trim() || (ev.attachments && ev.attachments.length > 0)) {
-      targetIdx = i
-      break
-    }
-  }
-  if (targetIdx < 0) return false
-  const targetUser = input.events[targetIdx]!
-  const text = (targetUser.title ?? "").trim()
-  const attachments = sendAttachments(composerAttachmentsOf(targetUser.attachments))
-  if (!text && attachments.length === 0) return false
+/** 开出一轮的那条：用户的消息，或把智能体叫起来的提醒。轮内插话、问答的回答和 Fork 带来的只读历史都不算。 */
+function leadsRound(event: AgentConversationFlowEvent): boolean {
+  if (event.forkInherited) return false
+  if (event.kind === "system-note") return event.wakeAnchor === true
+  return isRoundCutUserEvent(event) && Boolean(event.title?.trim() || event.attachments?.length)
+}
 
-  const retryModelId = input.modelId.trim()
-  if (!retryModelId) {
+/**
+ * 失败轮重试：最后一轮原地再来一次。已经做完的部分留着，智能体从断开的地方接着做，不回退、不重开、不重放历史。
+ */
+export function retryFailedRound(input: RetryFailedRoundInput): boolean {
+  const lead = input.events.findLast(leadsRound)
+  if (!lead) return false
+  const modelId = input.modelId.trim()
+  if (!modelId) {
     input.onSelectModelRequired()
     return false
   }
-
-  let hasCompletedReply = false
-  let hasErrorAfter = false
-  for (let i = targetIdx + 1; i < input.events.length; i++) {
-    const ev = input.events[i]
-    if (!ev) continue
-    if (ev.kind === "error") hasErrorAfter = true
-    if ((ev.kind === "assistant" || ev.kind === "done") && ev.title?.trim() && !ev.isStreaming) {
-      hasCompletedReply = true
-    }
-  }
-
-  if (hasErrorAfter || !hasCompletedReply) {
-    const roundId = (targetUser.roundId || targetUser.id).trim()
-    if (roundId) {
-      try {
-        await input.rollbackContext(input.conversationId, roundId)
-      } catch (err: unknown) {
-        input.onRollbackFailed(err)
-        return false
-      }
-    }
-  }
-
-  input.send(input.conversationId, text, {
-    modelId: retryModelId,
+  const attachments = sendAttachments(composerAttachmentsOf(lead.attachments))
+  input.retryRound(input.conversationId, lead.roundId || lead.id, lead.title?.trim() || lead.detail?.trim() || "", {
+    modelId,
     modeId: input.modeId,
     ...(input.effort ? { effort: input.effort } : {}),
     ...(attachments.length > 0 ? { attachments } : {}),

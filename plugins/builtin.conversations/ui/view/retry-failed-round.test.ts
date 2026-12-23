@@ -1,16 +1,28 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import type { SendAttachment } from "../modules/conversation-data/api"
+import type { ConversationSendOptions } from "../modules/conversation-data/api"
 import type { AgentConversationFlowEvent } from "../modules/conversation-flow/api"
 
 import { retryFailedRound } from "./retry-failed-round"
 
-test("retryFailedRound: rolls back failed trailing round before re-sending text and attachments", async () => {
-  const calls: string[] = []
-  let sentPayload = null as { text: string; attachments?: SendAttachment[]; modelId: string } | null
+function retry(events: AgentConversationFlowEvent[], modelId = "ch_1::m") {
+  const calls: { roundId: string; text: string; options: ConversationSendOptions }[] = []
+  let noModel = 0
+  const ok = retryFailedRound({
+    conversationId: "conv-1",
+    events,
+    modelId,
+    modeId: "auto",
+    effort: "medium",
+    retryRound: (_id, roundId, text, options) => calls.push({ roundId, text, options }),
+    onSelectModelRequired: () => (noModel += 1),
+  })
+  return { ok, calls, noModel }
+}
 
-  const events: AgentConversationFlowEvent[] = [
+test("重试的是最后一轮本身，带着它的正文和附件，跳过轮内插话", () => {
+  const { ok, calls } = retry([
     { id: "u-1", roundId: "u-1", kind: "user", title: "第一句" },
     { id: "a-1", roundId: "u-1", kind: "assistant", title: "第一句回复" },
     {
@@ -33,88 +45,31 @@ test("retryFailedRound: rolls back failed trailing round before re-sending text 
     },
     { id: "u-2-interj", roundId: "u-2", kind: "user", title: "轮内插话", inRound: true },
     { id: "err-2", roundId: "u-2", kind: "error", title: "proxy connection refused" },
-  ]
-
-  const ok = await retryFailedRound({
-    conversationId: "conv-1",
-    events,
-    modelId: "ch_1::deepseek-v4.1-flash-1017",
-    modeId: "auto",
-    effort: "medium",
-    rollbackContext: async (cid, rid) => {
-      calls.push(`rollback:${cid}:${rid}`)
-    },
-    send: (cid, text, opts) => {
-      calls.push(`send:${cid}`)
-      sentPayload = { text, attachments: opts.attachments, modelId: opts.modelId }
-    },
-    onSelectModelRequired: () => calls.push("no-model"),
-    onRollbackFailed: () => calls.push("rollback-err"),
-    onRetried: () => calls.push("retried"),
-  })
-
+  ])
   assert.equal(ok, true)
-  assert.deepEqual(calls, ["rollback:conv-1:u-2", "send:conv-1", "retried"])
-  assert.equal(sentPayload?.text, "第二句 [pic_1]")
-  assert.equal(sentPayload?.attachments?.length, 1)
-  assert.equal(sentPayload?.attachments?.[0]?.path, "C:/sessions/c1/downloads/123-cat.png")
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0]?.roundId, "u-2")
+  assert.equal(calls[0]?.text, "第二句 [pic_1]")
+  assert.equal(calls[0]?.options.modelId, "ch_1::m")
+  assert.deepEqual(
+    calls[0]?.options.attachments?.map((a) => a.path),
+    ["C:/sessions/c1/downloads/123-cat.png"]
+  )
 })
 
-test("retryFailedRound: aborts without stacking duplicate round when model is missing or rollback fails", async () => {
-  const events: AgentConversationFlowEvent[] = [
-    { id: "u-1", roundId: "u-1", kind: "user", title: "重试试试" },
-    { id: "err-1", roundId: "u-1", kind: "error", title: "network timeout" },
-  ]
+test("被提醒叫起来的那一轮失败，重试的是它，不是更早那条用户消息", () => {
+  const { calls } = retry([
+    { id: "u-1", roundId: "u-1", kind: "user", title: "跑构建" },
+    { id: "a-1", roundId: "u-1", kind: "assistant", title: "在后台跑了" },
+    { id: "n-1", roundId: "n-1", kind: "system-note", title: "后台命令", detail: "构建完成", wakeAnchor: true },
+    { id: "err-1", roundId: "n-1", kind: "error", title: "HTTP 503" },
+  ])
+  assert.equal(calls[0]?.roundId, "n-1")
+})
 
-  let rollbacks = 0
-  let sends = 0
-  let noModel = 0
-  let rollbackErrs = 0
-
-  const missingModelOk = await retryFailedRound({
-    conversationId: "conv-1",
-    events,
-    modelId: "   ",
-    modeId: "auto",
-    rollbackContext: async () => {
-      rollbacks++
-    },
-    send: () => {
-      sends++
-    },
-    onSelectModelRequired: () => {
-      noModel++
-    },
-    onRollbackFailed: () => {
-      rollbackErrs++
-    },
-  })
-  assert.equal(missingModelOk, false)
+test("没选模型就不重试", () => {
+  const { ok, calls, noModel } = retry([{ id: "u-1", roundId: "u-1", kind: "user", title: "重试试试" }], "   ")
+  assert.equal(ok, false)
   assert.equal(noModel, 1)
-  assert.equal(rollbacks, 0)
-  assert.equal(sends, 0)
-
-  const failedRollbackOk = await retryFailedRound({
-    conversationId: "conv-1",
-    events,
-    modelId: "ch_1::model",
-    modeId: "auto",
-    rollbackContext: async () => {
-      rollbacks++
-      throw new Error("busy")
-    },
-    send: () => {
-      sends++
-    },
-    onSelectModelRequired: () => {
-      noModel++
-    },
-    onRollbackFailed: () => {
-      rollbackErrs++
-    },
-  })
-  assert.equal(failedRollbackOk, false)
-  assert.equal(rollbacks, 1)
-  assert.equal(rollbackErrs, 1)
-  assert.equal(sends, 0)
+  assert.equal(calls.length, 0)
 })

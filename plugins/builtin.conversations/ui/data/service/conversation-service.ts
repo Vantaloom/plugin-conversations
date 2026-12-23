@@ -326,6 +326,8 @@ export class LiveConversationService extends Service implements ConversationServ
 
   send = (id: string, text: string, options?: ConversationSendOptions): void =>
     this.turnController.send(id, text, options)
+  retryRound = (id: string, roundId: string, text: string, options?: ConversationSendOptions): void =>
+    this.turnController.retryRound(id, roundId, text, options)
   stop = (id: string): void => this.turnController.stop(id)
   decideApproval = (id: string, approvalId: string, decision: "approve" | "reject", note?: string): void =>
     this.turnController.decideApproval(id, approvalId, decision, note)

@@ -353,6 +353,8 @@ export interface ConversationService {
 
   /** 发一条消息（干活时作为插话进收件箱）。 */
   send(id: string, text: string, options?: ConversationSendOptions): void
+  /** 最后一轮失败后原地再来一次（同一轮，已做的留着）；没发出去的消息则重新发出。 */
+  retryRound(id: string, roundId: string, text: string, options?: ConversationSendOptions): void
   /** 停下正在跑的。 */
   stop(id: string): void
   /** 收件箱整体改写。 */

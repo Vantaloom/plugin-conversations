@@ -223,7 +223,6 @@ export function DefaultConversationPanel(pane: ConversationPaneProps) {
     localImageLoaders,
     t: _t,
   })
-  const retryingRef = React.useRef(false)
 
   const { draftRev, handleDraftChange, restoreMessageAndFocus, removeAutoDraft, hasDraftContent } = useComposerDraftSync({
     id,
@@ -348,27 +347,19 @@ export function DefaultConversationPanel(pane: ConversationPaneProps) {
                       arrowKeyNav: !pane.compact,
                       rollbackActions,
                       onRetry: () => {
-                        if (snapshot.running || retryingRef.current) return
+                        if (snapshot.running || snapshot.hasMore) return
                         const retryModelId = (
                           pane.compact ? inheritedCompactModelId || composer.modelId : composer.modelId
                         ).trim()
-                        retryingRef.current = true
-                        void retryFailedRound({
+                        retryFailedRound({
                           conversationId: id,
                           events: snapshot.events,
                           modelId: retryModelId,
                           modeId: composer.permissionModeId,
                           effort: normalizeEffort(composer.effort),
-                          rollbackContext: conversations.rollbackContext,
-                          send: conversations.send,
+                          retryRound: conversations.retryRound,
                           onSelectModelRequired: () => toast.error(_t("composer.selectModelFirst")),
-                          onRollbackFailed: (err) =>
-                            toast.error(
-                              _t("rollback.failed", { error: err instanceof Error ? err.message : String(err) })
-                            ),
                           onRetried: () => ctx.shell.record("conversation", `重试 -> ${pane.conversation.title}`),
-                        }).finally(() => {
-                          retryingRef.current = false
                         })
                       },
                       onBranchAssistantMessage: (event) => {

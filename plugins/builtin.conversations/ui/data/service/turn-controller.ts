@@ -56,6 +56,8 @@ export class TurnController {
   private heldQueueSnapshots = new Map<string, { revision: bigint; queued: readonly QueuedPromptItem[] }>()
   private stopEpochByConv = new Map<string, number>()
   private lastSendOptionsByConv = new Map<string, ConversationSendOptions>()
+  /** 没能存下的消息：会话里没有它的轮，重试就是把它重新发出去。 */
+  private unsentByConv = new Map<string, { text: string; options?: ConversationSendOptions }>()
   private readonly env: ConversationServiceEnv
   private readonly convStates: Map<string, LiveConvState>
   private readonly dirStore: DirectoryStore
@@ -178,6 +180,7 @@ export class TurnController {
     const sendEpoch = this.getStopEpoch(id)
     const cleanTitle = trimmed.replace(/\r\n?/g, "\n")
     const st = this.roundStore.ensureState(id)
+    this.unsentByConv.delete(id)
     if (st.running) {
       // 智能体在干活：不打断、不排队，作为插话进收件箱；它一阶段工具调用结束时读到，读到之前可撤回。
       this.appendInbox(id, "interjection", cleanTitle, attachments)
@@ -304,20 +307,70 @@ export class TurnController {
 
         const invokePromise = this.startTurnFor(st, serverRec, evId, trimmed, options)
 
-        void invokePromise.catch((err) => {
-            st.running = false
-            st.runStartedAt = undefined
-            this.appendVisibleTurnError(st, err)
-            this.env.invalidateConv(st)
-            this.env.notifyError(formatRpcError(err))
-          })
+        void invokePromise.catch((err) => this.turnStartFailed(st, err))
       } catch (err) {
         rollbackOptimisticSend()
+        this.unsentByConv.set(id, { text, options })
         this.appendVisibleTurnError(st, err)
         this.env.invalidateConv(st)
         this.env.notifyError(formatRpcError(err))
       }
     })
+  }
+
+  private turnStartFailed(st: LiveConvState, err: unknown): void {
+    st.running = false
+    st.runStartedAt = undefined
+    this.appendVisibleTurnError(st, err)
+    this.env.invalidateConv(st)
+    this.env.notifyError(formatRpcError(err))
+  }
+
+  /** 最后一轮失败后原地再来一次：还是那一轮，宿主认得出上次断在哪里，让智能体接着做。 */
+  retryRound(id: string, roundId: string, text: string, options?: ConversationSendOptions): void {
+    if (!this.env.isLiveV3()) {
+      this.env.notifyError(msgText("error.disconnected"))
+      return
+    }
+    const st = this.roundStore.ensureState(id)
+    if (st.running) return
+    this.dropTailErrors(st)
+    const unsent = this.unsentByConv.get(id)
+    if (unsent) {
+      this.send(id, unsent.text, { ...unsent.options, ...options, attachments: unsent.options?.attachments })
+      return
+    }
+    if (!roundId) return
+    if (options) this.lastSendOptionsByConv.set(id, { ...options })
+    const epoch = this.getStopEpoch(id)
+    st.running = true
+    st.runStartedAt = Date.now()
+    this.env.invalidateConv(st)
+    this.enqueueConvWrite(id, async () => {
+      if (!this.convStates.has(id) || this.getStopEpoch(id) !== epoch) return
+      try {
+        const rec = await this.roundStore.ensureRecordLoaded(id)
+        if (this.getStopEpoch(id) !== epoch) return
+        void this.startTurnFor(st, rec, roundId, text, options).catch((err) => this.turnStartFailed(st, err))
+      } catch (err) {
+        this.turnStartFailed(st, err)
+      }
+    })
+  }
+
+  /** 重试开始，收尾的错误行先收起：会话里的那条由宿主删掉，只在界面上的（没发到宿主的）到此为止。 */
+  private dropTailErrors(st: LiveConvState): void {
+    const withoutTail = (events: readonly AgentConversationFlowEvent[]) => {
+      const end = events.findLastIndex((e) => e.kind !== "error" && e.kind !== "system-note")
+      return events.filter((e, i) => i <= end || e.kind !== "error")
+    }
+    if (st.liveTailEvents.length > 0) {
+      const kept = withoutTail(st.liveTailEvents)
+      st.liveTailEvents = kept
+      if (kept.length > 0) return
+    }
+    const last = st.roundSlices.at(-1)
+    if (last) st.roundSlices = [...st.roundSlices.slice(0, -1), { ...last, events: withoutTail(last.events) }]
   }
 
   stop(id: string): void {
@@ -533,13 +586,9 @@ export class TurnController {
         if (userEvProto && promptText) {
           // 附件是这条消息自己的（不是上一次发送记下的那些）。
           const ownAttachments = userEvProto.attachments.map(sendAttachmentOf)
-          void this.startTurnFor(st, serverRec, userEvProto.id, promptText, { ...mergedOpts, attachments: ownAttachments }).catch((err) => {
-            st.running = false
-            st.runStartedAt = undefined
-            this.appendVisibleTurnError(st, err)
-            this.env.invalidateConv(st)
-            this.env.notifyError(formatRpcError(err))
-          })
+          void this.startTurnFor(st, serverRec, userEvProto.id, promptText, { ...mergedOpts, attachments: ownAttachments }).catch((err) =>
+            this.turnStartFailed(st, err)
+          )
         }
       } catch (err) {
         if (nudgedItem && !st.queued.some((q) => q.id === nudgedItem.id)) {
