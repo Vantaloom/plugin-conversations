@@ -95,6 +95,7 @@ type Handler struct {
 	// reflector and userApproved: a folder outside the conversation's (folder_access.go).
 	reflector    DangerReflector
 	userApproved userApprovedCalls
+	running      runningTrails // approval_trail.go
 	// pendingTopic keeps topic harness.pending-approvals in step with approvals (pending_approvals.go).
 	pendingTopic *plugin.TopicPublisher
 }

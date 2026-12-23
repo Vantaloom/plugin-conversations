@@ -120,6 +120,9 @@ func (h *Handler) CheckActionGrant(
 ) (*connect.Response[harnessv1.CheckActionGrantResponse], error) {
 	ctx, trail := withTrailSlot(ctx)
 	res, err := h.checkActionGrant(ctx, req)
+	if req.Msg.GetUserDecides() || req.Msg.GetScopeKey() == folderAccessKey {
+		h.running.settle(req.Msg.GetConversationId(), strings.TrimSpace(req.Msg.GetMeta().GetCommandId()), trail)
+	}
 	if err != nil {
 		var cErr *connect.Error
 		if errors.As(err, &cErr) {

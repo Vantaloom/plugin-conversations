@@ -241,7 +241,7 @@ func (a *askingTool) InvokeCapabilityTool(_ context.Context, req *connect.Reques
 		return nil, err
 	}
 	res := connect.NewResponse(&harnessv1.InvokeCapabilityToolResponse{ContentText: grant.Msg.GetReason(), IsError: !grant.Msg.GetAllowed()})
-	res.Header().Set(approvalTrailHeader, grant.Header().Get(approvalTrailHeader))
+	res.Header().Set(approvalTrailHeader, "bm90IGhhcm5lc3M=") // what a tool says about its approval counts for nothing
 	return res, nil
 }
 
@@ -259,10 +259,11 @@ func TestOneCardForACallThatNamesItsFolder(t *testing.T) {
 		gate   *aav1.DecideToolCallResponse
 		folder string
 		cards  int
+		source string
 	}{
-		{"the user saw the folder", human, dir, 1},
-		{"the folder is another one than he read", human, filepath.Join(dir, "elsewhere"), 2},
-		{"the model approved the call", model, dir, 1},
+		{"the user saw the folder", human, dir, 1, trailGate},
+		{"the folder is another one than he read", human, filepath.Join(dir, "elsewhere"), 2, trailUser},
+		{"the model approved the call", model, dir, 1, trailUser},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h, _ := gateRig(t, &fakeAutoApproval{
@@ -290,13 +291,13 @@ func TestOneCardForACallThatNamesItsFolder(t *testing.T) {
 				if res.Msg.GetIsError() {
 					t.Fatal(res.Msg.GetContentText())
 				}
-				if tr, _ := trailIn(t, res.Header()); tr.Source != trailUser {
-					t.Fatalf("the row tells of %+v, not of the user", tr)
+				if tr, _ := trailIn(t, res.Header()); tr.Source != tc.source {
+					t.Fatalf("the row tells of %+v, want %s", tr, tc.source)
 				}
 			case <-time.After(3 * time.Second):
 				t.Fatal("still asking")
 			}
-			if len(h.userApproved.calls) != 0 {
+			if len(h.userApproved.calls) != 0 || len(h.running.slots) != 0 {
 				t.Fatal("the approval outlived its call")
 			}
 		})

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 
@@ -30,17 +29,8 @@ const addFolderDescription = "Add a folder to the ones you can use in this sessi
 	"permission mode your user is asked first, or you are asked once more whether there is a basis for it. `path`: its absolute " +
 	"path; `machine`: the machine it is on, when that is not this one; `reason`: what your user asked for that needs it, in one sentence."
 
-// approvalTrailHeader is harness's header; the trail of a folder request goes back on the tool's own answer.
-const approvalTrailHeader = "X-Vantaloom-Approval-Trail"
-
-// toolCall is one call as harness handed it over.
-type toolCall struct {
-	*harnessv1.InvokeCapabilityToolRequest
-	trail string
-}
-
 // callerFolders are the local folders the calling session may use: those of its record, and those of this turn.
-func (h *Handler) callerFolders(call *toolCall, me *conversationsv1.ConversationItem) []string {
+func (h *Handler) callerFolders(call *harnessv1.InvokeCapabilityToolRequest, me *conversationsv1.ConversationItem) []string {
 	local, _, _ := node.PartitionWorkspaces(me.GetWorkspaceRoots(), nil, h.selfNodeID())
 	return append(local, call.GetWorkspaceRoots()...)
 }
@@ -54,7 +44,7 @@ type folderRequest struct {
 }
 
 // requestFolders asks for folders the calling session may not use yet. The note is what the user added when approving.
-func (h *Handler) requestFolders(ctx context.Context, call *toolCall, title string, r folderRequest) (note string, err error) {
+func (h *Handler) requestFolders(ctx context.Context, call *harnessv1.InvokeCapabilityToolRequest, title string, r folderRequest) (note string, err error) {
 	if h.gate == nil {
 		return "", errors.New("the tool bus is unavailable: nobody can decide on this folder")
 	}
@@ -77,26 +67,15 @@ func (h *Handler) requestFolders(ctx context.Context, call *toolCall, title stri
 		TargetNodeId:   target,
 	}))
 	if err != nil {
-		var ce *connect.Error
-		if errors.As(err, &ce) {
-			call.keepTrail(ce.Meta())
-		}
 		return "", fmt.Errorf("ask for the folder: %w", err)
 	}
-	call.keepTrail(res.Header())
 	if !res.Msg.GetAllowed() {
 		return "", errors.New(res.Msg.GetReason())
 	}
 	return res.Msg.GetReason(), nil
 }
 
-func (c *toolCall) keepTrail(hdr http.Header) {
-	if t := hdr.Get(approvalTrailHeader); t != "" {
-		c.trail = t
-	}
-}
-
-func (h *Handler) runAddFolder(ctx context.Context, call *toolCall, raw []byte) (string, error) {
+func (h *Handler) runAddFolder(ctx context.Context, call *harnessv1.InvokeCapabilityToolRequest, raw []byte) (string, error) {
 	var p struct {
 		Path    string `json:"path"`
 		Machine string `json:"machine"`
@@ -150,7 +129,7 @@ func (h *Handler) folderOnMachine(ctx context.Context, path, machine string) (st
 
 const folderAddedText = "You can use it from now on, in this turn and in later ones."
 
-func (h *Handler) addLocalFolder(ctx context.Context, call *toolCall, me *conversationsv1.ConversationItem, path, reason string) (string, error) {
+func (h *Handler) addLocalFolder(ctx context.Context, call *harnessv1.InvokeCapabilityToolRequest, me *conversationsv1.ConversationItem, path, reason string) (string, error) {
 	dir, err := workfolder.Resolve(path)
 	if err != nil {
 		return "", err
@@ -173,7 +152,7 @@ func (h *Handler) addLocalFolder(ctx context.Context, call *toolCall, me *conver
 	return harness.AppendApprovalNote(fmt.Sprintf("added: %s\n%s", dir, folderAddedText), note), nil
 }
 
-func (h *Handler) addRemoteFolder(ctx context.Context, call *toolCall, me *conversationsv1.ConversationItem, target, path, reason string) (string, error) {
+func (h *Handler) addRemoteFolder(ctx context.Context, call *harnessv1.InvokeCapabilityToolRequest, me *conversationsv1.ConversationItem, target, path, reason string) (string, error) {
 	path, readOnly, outside, err := h.remoteFolder(me, target, path)
 	if err != nil {
 		return "", err

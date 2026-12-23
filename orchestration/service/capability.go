@@ -183,7 +183,6 @@ func (h *Handler) InvokeCapabilityTool(ctx context.Context, req *connect.Request
 	if len(raw) == 0 {
 		raw = []byte(`{}`)
 	}
-	call := &toolCall{InvokeCapabilityToolRequest: msg}
 	var text string
 	var err error
 	if caller == "" {
@@ -203,9 +202,9 @@ func (h *Handler) InvokeCapabilityTool(ctx context.Context, req *connect.Request
 		case "vantaloom_session_fork":
 			text, err = h.runSessionFork(ctx, caller, raw)
 		case "vantaloom_session_create":
-			text, err = h.runSessionCreate(ctx, call, raw)
+			text, err = h.runSessionCreate(ctx, msg, raw)
 		case addFolderTool:
-			text, err = h.runAddFolder(ctx, call, raw)
+			text, err = h.runAddFolder(ctx, msg, raw)
 		case "vantaloom_session_rename":
 			text, err = h.runSessionRename(ctx, caller, raw)
 		case "vantaloom_session_archive":
@@ -218,9 +217,5 @@ func (h *Handler) InvokeCapabilityTool(ctx context.Context, req *connect.Request
 	if err != nil {
 		out.ContentText, out.IsError = err.Error(), true
 	}
-	res := connect.NewResponse(out)
-	if call.trail != "" {
-		res.Header().Set(approvalTrailHeader, call.trail)
-	}
-	return res, nil
+	return connect.NewResponse(out), nil
 }

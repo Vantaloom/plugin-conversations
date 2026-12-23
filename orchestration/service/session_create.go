@@ -13,6 +13,7 @@ import (
 
 	"vantaloom.dev/plugins/conversations/workfolder"
 	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
+	harnessv1 "vantaloom.dev/proto/gen/vantaloom/harness/v1"
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
 	"vantaloom.dev/sdk/go/harness"
@@ -41,7 +42,7 @@ type createArgs struct {
 	Notify             bool     `json:"notify_on_response"`
 }
 
-func (h *Handler) runSessionCreate(ctx context.Context, call *toolCall, raw []byte) (string, error) {
+func (h *Handler) runSessionCreate(ctx context.Context, call *harnessv1.InvokeCapabilityToolRequest, raw []byte) (string, error) {
 	caller := strings.TrimSpace(call.GetConversationId())
 	var p createArgs
 	if err := json.Unmarshal(raw, &p); err != nil {
@@ -222,7 +223,7 @@ func newSessionFoldersTitle(title string) string {
 // createSessionWorkspaces: outside are the given folders the calling session may not use itself, by machine.
 func (h *Handler) createSessionWorkspaces(
 	ctx context.Context,
-	call *toolCall,
+	call *harnessv1.InvokeCapabilityToolRequest,
 	given []string,
 	me *conversationsv1.ConversationItem,
 	targetNode string,

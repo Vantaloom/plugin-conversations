@@ -134,8 +134,7 @@ func (h *Handler) decideFolderAccess(ctx context.Context, def harness.ToolDefini
 		noteTrail(ctx, approvalTrail{Source: policy.source, Outcome: trailRefused, Note: strings.TrimSpace(policy.note)})
 		return harness.ApprovalVerdict{ResultText: "The tool policy forbids adding this folder (" + strings.TrimSpace(policy.reason) + ")."}, nil
 	case h.userApproved.covers(req.ConversationID, req.ToolCallID, detail.Folders):
-		noteTrail(ctx, approvalTrail{Source: trailUser, Outcome: trailExecuted})
-		return harness.ApprovalVerdict{Approved: true}, nil
+		return harness.ApprovalVerdict{Approved: true}, nil // the call's own trail tells of it
 	case isAutoPermissionMode(req.ModeID) && !policy.byRule:
 		return h.reflectOnFolder(ctx, def, req, detail)
 	case policy.decision == security.DecisionAllow:

@@ -38,9 +38,7 @@ func (g *fakeGate) CheckActionGrant(_ context.Context, req *connect.Request[harn
 	if g.refuse != "" {
 		out.Reason = g.refuse
 	}
-	res := connect.NewResponse(out)
-	res.Header().Set(approvalTrailHeader, "trail")
-	return res, nil
+	return connect.NewResponse(out), nil
 }
 
 func realDir(t *testing.T, parts ...string) string {
@@ -110,9 +108,6 @@ func TestAddFolderAsksForTheResolvedFolderAndWritesIt(t *testing.T) {
 	if text := res.Msg.GetContentText(); !strings.Contains(text, "added: "+dir) || !strings.Contains(text, "只读看看") {
 		t.Fatalf("result %q", text)
 	}
-	if res.Header().Get(approvalTrailHeader) != "trail" {
-		t.Fatal("the approval trail got lost")
-	}
 }
 
 func TestAddFolderDoesNotAskWithoutNeed(t *testing.T) {
@@ -150,9 +145,6 @@ func TestRefusedFolderIsNotAdded(t *testing.T) {
 	res := f.invoke(t, addFolderTool, folderArgs(realDir(t), "x"))
 	if !res.Msg.GetIsError() || res.Msg.GetContentText() != "no basis for it" || len(f.store.updates) != 0 {
 		t.Fatalf("%+v, wrote %+v", res.Msg, f.store.updates)
-	}
-	if res.Header().Get(approvalTrailHeader) != "trail" {
-		t.Fatal("a refusal has its trail too")
 	}
 }
 

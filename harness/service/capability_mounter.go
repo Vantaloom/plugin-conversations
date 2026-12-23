@@ -251,6 +251,7 @@ func (h *Handler) mountCapabilityLocked(ctx context.Context, capID, cacheKey str
 				}
 				pol, _ := h.policyStore.Get()
 				defer h.userApproved.hold(callCtx, req)()
+				defer h.running.hold(callCtx, req.ConversationID, req.ToolCallID)()
 				invRes, invErr := cli.InvokeCapabilityTool(callCtx, connect.NewRequest(&harnessv1.InvokeCapabilityToolRequest{
 					Meta: &commonv1.CommandMeta{
 						CommandId:    req.ToolCallID,
@@ -276,7 +277,6 @@ func (h *Handler) mountCapabilityLocked(ctx context.Context, capID, cacheKey str
 				if invErr != nil {
 					return harness.InvokeResponse{}, invErr
 				}
-				takeTrail(callCtx, invRes.Header())
 				var outDiff *harness.ToolDiff
 				if d := invRes.Msg.GetDiff(); d != nil && d.GetPath() != "" {
 					outDiff = &harness.ToolDiff{

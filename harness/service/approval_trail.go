@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -58,7 +57,7 @@ type approvalTrail struct {
 }
 
 // trailSlot collects the trail of one call. The first decision is the call's own; what a tool asks for while it
-// already runs does not replace it, unless that settles the call (takeTrail).
+// already runs does not replace it, unless that settles the call (runningTrails).
 type trailSlot struct {
 	mu        sync.Mutex
 	trail     *approvalTrail
@@ -108,25 +107,47 @@ func approvedInPerson(ctx context.Context) bool {
 	return slot.trail != nil && slot.trail.Outcome == trailExecuted && (slot.trail.Source == trailUser || slot.trail.byUser)
 }
 
-// takeTrail: the running tool had to ask once more (a folder outside the available ones), and that decided.
-func takeTrail(ctx context.Context, h http.Header) {
+// runningTrails are the trails of the capability tool calls that run right now. A tool that has to ask once more before
+// it can do its work (a folder outside the available ones, a plugin to install) names its call in CheckActionGrant, and
+// what is decided there is what decided the call.
+type runningTrails struct {
+	mu    sync.Mutex
+	slots map[string]*trailSlot
+}
+
+func (r *runningTrails) hold(ctx context.Context, convID, callID string) (release func()) {
 	slot, _ := ctx.Value(trailSlotKey{}).(*trailSlot)
-	raw := h.Get(approvalTrailHeader)
-	if slot == nil || raw == "" {
-		return
+	if slot == nil || callID == "" {
+		return func() {}
 	}
-	b, err := base64.StdEncoding.DecodeString(raw)
-	t := &approvalTrail{}
-	if err == nil {
-		err = json.Unmarshal(b, t)
+	key := convID + "\x00" + callID
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.slots == nil {
+		r.slots = map[string]*trailSlot{}
 	}
-	if err != nil {
-		log.Printf("[harness] a tool's approval trail is unreadable: %v", err)
+	r.slots[key] = slot
+	return func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		delete(r.slots, key)
+	}
+}
+
+// settle: decided settled the call. It stays as it is when nothing new was decided.
+func (r *runningTrails) settle(convID, callID string, decided *trailSlot) {
+	r.mu.Lock()
+	slot := r.slots[convID+"\x00"+callID]
+	r.mu.Unlock()
+	decided.mu.Lock()
+	trail := decided.trail
+	decided.mu.Unlock()
+	if slot == nil || trail == nil {
 		return
 	}
 	slot.mu.Lock()
 	defer slot.mu.Unlock()
-	slot.trail = t
+	slot.trail = trail
 }
 
 // writeTo puts the trail on the response (nothing when the call needed no approval: a read, an edit the mode allows).
