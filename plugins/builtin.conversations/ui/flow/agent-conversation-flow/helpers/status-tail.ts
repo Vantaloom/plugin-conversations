@@ -91,6 +91,9 @@ export function deriveStatusTail(
     if (!event || event.kind === "user") break
     if (!currentRun && event.runId) currentRun = event.runId
     if (currentRun && event.runId && event.runId !== currentRun) continue
+    if (event.kind === "approval" && event.status === "pending") {
+      return { mode: "working", label: t(NS, "phase.awaitingApproval"), activity: "working" }
+    }
     const rank = event.toolPhase ? (phaseRank[event.toolPhase] ?? 0) : 0
     if (rank > (active?.toolPhase ? (phaseRank[active.toolPhase] ?? 0) : 0)) active = event
   }

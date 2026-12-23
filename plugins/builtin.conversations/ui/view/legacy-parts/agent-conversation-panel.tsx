@@ -320,6 +320,8 @@ export const AgentConversationPanel = React.forwardRef<
                 FLOW_MAX_WIDTH_CLASS
               )}
             >
+              {/* 输入框右上角的小人（z-10）、审批卡和提问卡（z-20）、输入框的命令菜单（z-30）在同一个层叠上下文里排：
+                  卡片挡住小人，菜单盖住卡片。所以这一层和输入框自己都不能带 z。 */}
               <div>{composerDockPanel}</div>
               <div ref={composerCoreRef} className="relative w-full">
                 <Seam<AgentInputComposerProps>
@@ -327,7 +329,7 @@ export const AgentConversationPanel = React.forwardRef<
                   id={CONVERSATION_SEAMS.composer}
                   props={{
                     ...composer,
-                    className: "relative z-10 w-full",
+                    className: "relative w-full",
                     submitOnEnter: true,
                     minRows: 1,
                     maxRows: 8,

@@ -1,6 +1,6 @@
 // 轨迹的数据：会话事件 → 按轮分组的一行行调用；搜索框的筛选语法；时间的写法。纯函数，不碰界面。
 
-import { type AgentConversationFlowEvent, foldPlans } from "../../builtin.conversations/ui/modules/conversation-flow/api"
+import { type AgentConversationFlowEvent, callsAwaitingApproval, foldPlans } from "../../builtin.conversations/ui/modules/conversation-flow/api"
 
 import { pickTraceKind, type TraceKindEntry } from "./modules/companion-trace/extension-points"
 import { hasApprovalLine } from "./approval-line"
@@ -18,6 +18,8 @@ export interface TraceRow {
   text: string
   /** 下面还有一行「审批」（approval-line.ts）。 */
   approval: boolean
+  /** 在等用户批准，还没开始跑。 */
+  awaitingApproval: boolean
 }
 
 export interface TraceGroup {
@@ -59,17 +61,21 @@ export function buildTraceGroups(
   entries: readonly TraceKindEntry[]
 ): TraceGroup[] {
   const groups: TraceGroup[] = []
-  for (const event of foldPlans(flattenRoundGroups(events))) {
+  const flat = foldPlans(flattenRoundGroups(events))
+  const awaiting = callsAwaitingApproval(flat)
+  for (const event of flat) {
     const entry = pickTraceKind(entries, event)
     if (!entry || entry.hidden) continue
     const status = traceStatus(event)
+    const awaitingApproval = awaiting.has(event.id)
     const row: TraceRow = {
       id: event.id,
       event,
       entry,
       status,
       text: entry.text(event),
-      approval: hasApprovalLine(event, status === "running"),
+      approval: awaitingApproval || hasApprovalLine(event, status === "running"),
+      awaitingApproval,
     }
     if (isRoundHead(event)) {
       groups.push({ id: event.id, head: row, rows: [] })

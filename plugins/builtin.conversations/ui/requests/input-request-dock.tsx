@@ -131,7 +131,8 @@ export function InputRequestDock({
   )
 
   return (
-    <DockPop open={Boolean(current)}>
+    // z-20：输入框右上角的小人（z-10）站进卡片那块地方时被卡片挡住，不盖卡上的按钮。
+    <DockPop open={Boolean(current)} className="relative z-20">
       {current ? (
         <InputRequestCard
           key={current.key}

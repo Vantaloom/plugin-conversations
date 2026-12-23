@@ -1,6 +1,9 @@
 // 智能体提问（ACP elicitation/create）在会话事件里的样子：kind "question"，payload.question 由宿主（acp-host）写入。
 
+import { t } from "@vantaloom/plugin-sdk/shared/i18n"
+
 import type { AgentConversationFlowEvent } from "../modules/conversation-flow/api"
+import { NS } from "./i18n"
 
 export interface AskedOption {
   label: string
@@ -52,6 +55,11 @@ export function questionOf(event: AgentConversationFlowEvent): AgentQuestion | u
     deadlineUnixMs: typeof q.deadlineUnixMs === "number" ? q.deadlineUnixMs : undefined,
     answers: answersOf(q.answers),
   }
+}
+
+/** 一次问好几题时的说法：智能体写了总说明就用它，没写就写几个问题。 */
+export function manyQuestionsText(q: AgentQuestion): string {
+  return q.message.trim() || t(NS, "row.count", { count: q.questions.length })
 }
 
 function answersOf(raw: unknown): QuestionAnswer[] | undefined {

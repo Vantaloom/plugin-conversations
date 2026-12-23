@@ -67,6 +67,10 @@ export { FlowLineButton } from "../../flow/agent-conversation-flow/rows/flow-lin
 export { FlowRowLeadPrefix } from "../../flow/agent-conversation-flow/rows/row-lead"
 /** 一次计划调用 + 紧随其后发布的整份计划 → 一条（调用带上完整步骤）。轨迹也用它，免得同一次更新出两行。 */
 export { foldPlans } from "../../flow/agent-conversation-flow/helpers/plan-folding"
+/** 还在等用户批准的调用（事件 id）：它们还没开始跑。 */
+export { callsAwaitingApproval } from "../../flow/agent-conversation-flow/helpers/lead-folding"
+/** 自动审批的理由，写明具体是哪些风险因素。 */
+export { reasonWithFactors } from "../../flow/agent-conversation-flow/helpers/risk-factors"
 export { FadeText } from "../../flow/agent-conversation-flow/rows/fade-text"
 export { ToolRunElapsed } from "../../flow/agent-conversation-flow/rows/tool-run-elapsed"
 

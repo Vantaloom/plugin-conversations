@@ -213,7 +213,7 @@ function AgentInputComposer(props: AgentInputComposerProps) {
             />
           ) : null}
           {cornerSlot ? (
-            <div className="pointer-events-none absolute bottom-full right-2 z-20 flex translate-y-px justify-end">
+            <div className="pointer-events-none absolute bottom-full right-2 z-10 flex translate-y-px justify-end">
               {cornerSlot}
             </div>
           ) : null}

@@ -398,7 +398,7 @@ function ExpandableEventLine({
         aria-disabled={collapsedWhileEmpty || undefined}
         trailing={trailing}
       >
-        <span className={cn(running && !lineState && "vtl-shiny-text")}>
+        <span className={cn(running && !lineState && event.toolPhase !== "approving" && "vtl-shiny-text")}>
           {event.actionLabel ? tl(event.actionLabel, NS) : null}
         </span>
         <PathAwareTitle title={event.title} />

@@ -1,7 +1,13 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
+import { registerMessages, setLocale } from "@vantaloom/plugin-sdk/shared/i18n"
+
+import { MESSAGES, NS } from "../i18n"
 import { foldLeads } from "./helpers/lead-folding"
+import { toolLineState } from "./helpers/reflection-phase"
+import { buildRoundGroups } from "./helpers/round-folding"
+import { deriveStatusTail } from "./helpers/status-tail"
 import type { AgentConversationFlowEvent } from "./types"
 
 const user: AgentConversationFlowEvent = { id: "u1", kind: "user", title: "跑一下", roundId: "r1" }
@@ -60,10 +66,40 @@ test("a decided approval disappears and marks the call it approved", () => {
   assert.deepEqual(out[1]!.approvalOutcome, { decision: "approved", note: "别动 main" })
 })
 
-test("a pending approval is hidden and marks nothing", () => {
-  const out = foldLeads([user, command, approval("pending")])
+test("a pending approval is hidden and its call waits instead of running", () => {
+  const running: AgentConversationFlowEvent = { ...command, status: "running" }
+  const events = [user, running, approval("pending")]
+  const out = foldLeads(events)
   assert.deepEqual(out.map((e) => e.id), ["u1", "t1"])
-  assert.equal(out[1], command)
+  assert.equal(out[1]!.toolPhase, "approving")
+  assert.equal(out[1]!.approvalOutcome, undefined)
+  assert.equal(foldLeads(events)[1], out[1])
+  // 批准以后回到运行中；没人答就停了的那条照它自己的结果。
+  assert.equal(foldLeads([user, running, approval("done")])[1]!.toolPhase, undefined)
+  const stopped: AgentConversationFlowEvent = { ...command, status: "failed" }
+  assert.equal(foldLeads([user, stopped, approval("pending")])[1], stopped)
+})
+
+test("while a call waits for approval nothing says it is running", () => {
+  const unregister = registerMessages(NS, MESSAGES)
+  setLocale("zh")
+  try {
+    const events = [user, { ...command, status: "running" as const }, approval("pending")]
+    const live = (list: AgentConversationFlowEvent[]) =>
+      buildRoundGroups(foldLeads(list), new Set(), undefined, { running: true }).find((e) => e.liveActivity)?.liveActivity
+    assert.equal(live(events), "等你批准 pnpm i")
+    assert.equal(live([user, events[1]!, approval("done")]), "正在运行 pnpm i")
+    // 后面又发了别的调用：还是先写等批准的那条。
+    const read: AgentConversationFlowEvent = { id: "rd", kind: "read", title: "a.ts", roundId: "r1", status: "running" }
+    assert.equal(live([...events, read]), "等你批准 pnpm i")
+    assert.deepEqual(deriveStatusTail(events), { mode: "working", label: "等待工具审批", activity: "working" })
+    assert.equal(toolLineState(foldLeads(events)[1]!, true), undefined)
+    setLocale("en")
+    assert.equal(live(events), "Waiting for your approval: pnpm i")
+  } finally {
+    setLocale("zh")
+    unregister()
+  }
 })
 
 test("approval and thoughts can both lead the same call", () => {

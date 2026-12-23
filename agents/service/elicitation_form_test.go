@@ -69,6 +69,17 @@ func TestSchemaFormKeepsOrderTypesAndRequired(t *testing.T) {
 	}
 }
 
+// The bridges' English filler for several questions does not reach the workbench; a real sentence does.
+func TestCountFillerIsNotTheMessage(t *testing.T) {
+	two := []askedQuestion{{ID: "q1", Question: "用哪个？"}, {ID: "q2", Question: "放哪里？"}}
+	if got := askMessage("2 questions", two); got != "" {
+		t.Fatalf("filler kept: %q", got)
+	}
+	if got := askMessage(" 发布前确认两件事 ", two); got != "发布前确认两件事" {
+		t.Fatalf("message = %q", got)
+	}
+}
+
 func TestVantaloomQuestionsKeepStructuredAnswers(t *testing.T) {
 	_, fields, err := questionsFromElicitation(acp.ElicitationCreateParams{Mode: "form", Meta: map[string]any{
 		"vantaloom/questions": []map[string]any{{"id": "q1", "question": "Which?", "allowCustom": true}},

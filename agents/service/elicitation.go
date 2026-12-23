@@ -120,7 +120,7 @@ func (s *managedACPSession) handleElicitation(ctx context.Context, raw json.RawM
 	pe := &pendingElicitation{
 		id:        h.elicitations.nextID(s.conversationID),
 		sess:      s,
-		message:   strings.TrimSpace(p.Message),
+		message:   askMessage(p.Message, questions),
 		questions: questions,
 		fields:    fields,
 		resultCh:  make(chan acp.ElicitationCreateResult, 1),
@@ -261,6 +261,17 @@ func questionsFromElicitation(p acp.ElicitationCreateParams) ([]askedQuestion, m
 		return qs, nil, err
 	}
 	return questionsFromSchema(p)
+}
+
+// askMessage is what the asker says above its questions. Several questions without a sentence of their own arrive with
+// a filler from the bridge ("2 questions", for clients that show only the message): the workbench counts them in the
+// user's language, so the filler is dropped.
+func askMessage(message string, questions []askedQuestion) string {
+	message = strings.TrimSpace(message)
+	if message == fmt.Sprintf("%d questions", len(questions)) {
+		return ""
+	}
+	return message
 }
 
 func validateQuestions(qs []askedQuestion) ([]askedQuestion, error) {

@@ -20,7 +20,8 @@ export type ToolLineState = "running" | "error" | "reflecting" | undefined
 export function toolLineState(event: AgentConversationFlowEvent, running: boolean): ToolLineState {
   if (event.toolPhase === "reflecting") return "reflecting"
   if (event.toolPhase === "reflection-cancelled") return "error"
-  if (!event.shellMeta) return undefined
+  // 等批准的命令还没开始跑：不泛光。
+  if (!event.shellMeta || event.toolPhase === "approving") return undefined
   if (running) return "running"
   return event.status === "failed" ? "error" : undefined
 }

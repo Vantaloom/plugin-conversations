@@ -52,7 +52,7 @@ function ActionEventLine({ event }: { event: AgentConversationFlowEvent }) {
   const body = (
     <>
       {event.actionLabel ? (
-        <strong className={cn(running && "vtl-shiny-text")}>
+        <strong className={cn(running && event.toolPhase !== "approving" && "vtl-shiny-text")}>
           {tl(event.actionLabel)}
         </strong>
       ) : null}

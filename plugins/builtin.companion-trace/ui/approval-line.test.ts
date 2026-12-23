@@ -10,14 +10,17 @@ const zh: Record<string, string> = MESSAGES.zh
 const tr = (key: string, params: Record<string, string | number> = {}) =>
   (zh[key] ?? key).replace(/\{(\w+)\}/g, (_, name: string) => String(params[name]))
 
+const explain = (reason: string, factors: readonly string[] = []) => (factors.length > 0 ? `${reason}（${factors.join("、")}）` : reason)
+
 const command = (approvalTrail?: AgentConversationFlowApprovalTrail): AgentConversationFlowEvent => ({
   id: "tc-1", kind: "tool", title: "git push", shellMeta: { command: "git push" }, approvalTrail,
 })
-const line = (trail?: AgentConversationFlowApprovalTrail) => approvalLine(command(trail), tr)
+const line = (trail?: AgentConversationFlowApprovalTrail) => approvalLine(command(trail), tr, explain)
 
 test("跑完的命令一定有一行；还没有结果的、不是命令的没有", () => {
   assert.equal(hasApprovalLine(command(), false), true)
   assert.equal(line().text, "没有审批记录")
+  assert.equal(approvalLine(command(), tr, explain, true).text, "等你批准")
   assert.equal(hasApprovalLine(command(), true), false)
   assert.equal(hasApprovalLine(command({ source: "unrestricted", outcome: "executed" }), true), true)
   const event = (shellMeta?: AgentConversationFlowEvent["shellMeta"]): AgentConversationFlowEvent => ({ id: "a", kind: "tool", title: "x", shellMeta })
@@ -61,7 +64,7 @@ test("经过 JEV 的写结论、分数、用时", () => {
       gate: "selfReflection", decidedBy: "self", jevMs: 1200, semanticHigh: true, riskFactors: ["force_flag", "semantic_dangerous_operation"],
       scores: [{ domain: "dangerous_operation", probability: 0.91 }], reflectionVerdict: "cancel", reflectionMs: 6200, decisionNote: "会覆盖远端", reason: "命令含风险因素",
     }, "rejected").text,
-    "拒绝 · JEV 高风险 危险操作 91% 1.2s · 危险反思取消 6.2s · 理由：会覆盖远端 · 命令含风险因素"
+    "拒绝 · JEV 高风险 危险操作 91% 1.2s · 危险反思取消 6.2s · 理由：会覆盖远端 · 命令含风险因素（force_flag、semantic_dangerous_operation）"
   )
 })
 
@@ -79,11 +82,11 @@ test("JEV 没答上来的写原因；审批模型代打分的写明是代打", (
 
 test("反思没有结论写真实原因，后面是到点放行还是用户点的", () => {
   const record = {
-    gate: "dangerWindow", reflectionVerdict: "undecided: 反思超时（90 秒）", reflectionMs: 90_000, humanMs: 30_000,
+    gate: "dangerWindow", riskFactors: ["force_flag"], reflectionVerdict: "undecided: 反思超时（90 秒）", reflectionMs: 90_000, humanMs: 30_000,
     reason: "命令含风险因素；危险反思没有得出结论（反思超时（90 秒））", decisionNote: "安全护栏窗口：超时自动放行",
   }
-  assert.equal(gate({ ...record, decidedBy: "timeout" }).text, "到点放行 · 危险反思没有结论（反思超时（90 秒）） 1m 30s · 等了 30s")
-  assert.equal(gate({ ...record, decidedBy: "user", decisionNote: "" }, "rejected").text, "你拒绝 · 危险反思没有结论（反思超时（90 秒）） 1m 30s · 等了 30s")
+  assert.equal(gate({ ...record, decidedBy: "timeout" }).text, "到点放行 · 危险反思没有结论（反思超时（90 秒）） 1m 30s · 等了 30s · 命令含风险因素（force_flag）")
+  assert.equal(gate({ ...record, decidedBy: "user", decisionNote: "" }, "rejected").text, "你拒绝 · 危险反思没有结论（反思超时（90 秒）） 1m 30s · 等了 30s · 命令含风险因素（force_flag）")
   assert.equal(gate({ decidedBy: "cancelled", gate: "human" }, "stopped").text, "没等到决定，运行就停了")
 })
 

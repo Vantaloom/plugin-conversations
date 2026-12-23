@@ -21,6 +21,7 @@ import { cn } from "@vantaloom/ui/lib/utils"
 import { ChunkedRows } from "@vantaloom/plugin-sdk/shared/chunked-rows"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
+import { reasonWithFactors } from "../../builtin.conversations/ui/modules/conversation-flow/api"
 
 import { approvalLine } from "./approval-line"
 import { NS } from "./i18n"
@@ -41,7 +42,7 @@ export const traceRowHeight = (row: TraceRow) => TRACE_ROW_PX + (row.approval ? 
 /** 命令下面的「审批」：一行小字，放不下时悬停看全文，详情区也有全文。 */
 function ApprovalRow({ row }: { row: TraceRow }) {
   const _t = useT(NS)
-  const { text, rejected } = approvalLine(row.event, _t)
+  const { text, rejected } = approvalLine(row.event, _t, reasonWithFactors, row.awaitingApproval)
   return (
     <Hint label={text} side="left">
       <div
@@ -77,7 +78,9 @@ export const TraceRowView = React.memo(function TraceRowView({
 }) {
   const _t = useT(NS)
   const { entry, event, status } = row
-  const Icon = status === "running" ? LoaderCircleIcon : entry.icon
+  // 等批准的还没开始跑：不转圈。
+  const running = status === "running" && !row.awaitingApproval
+  const Icon = running ? LoaderCircleIcon : entry.icon
   const time = event.createdAt
   return (
     <ContextMenu>
@@ -104,7 +107,7 @@ export const TraceRowView = React.memo(function TraceRowView({
             <Icon
               className={cn(
                 "size-3.5 shrink-0",
-                status === "running"
+                running
                   ? "animate-spin text-info-ink"
                   : status === "failed"
                     ? "text-destructive"

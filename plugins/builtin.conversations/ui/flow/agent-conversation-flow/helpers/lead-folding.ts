@@ -1,7 +1,7 @@
 // 显示层的两条「前缀」派生（判据放在数据层，行组件只读属性）：
 //
 //   · 审批不单独占行：用户在输入框上方的停靠卡上作出的决定，标在那次调用这一行的前面（「已批准 运行 …」）。
-//     审批事件本身从流里拿掉；待决定的审批只在停靠卡上，不在流里出现。
+//     审批事件本身从流里拿掉。还没决定的，那次调用标成「等待审批」（toolPhase approving）：它其实还没开始跑。
 //   · 思考不单独占行：紧挨在一次调用前面的思考并进那一行（「思考 3s 并 运行 …」，点「思考」看内容）；
 //     后面不是调用（回复、用户消息、结尾还在想）的连续几段思考并成一行（「思考了 3 次」）。
 //
@@ -58,6 +58,17 @@ function findApprovedCall(events: readonly AgentConversationFlowEvent[], approva
   return command ? -1 : fallback
 }
 
+/** 还在等用户批准的调用（事件 id）。已经跑完的不算：审批没人答就停了的，那一行自己写着结果。 */
+export function callsAwaitingApproval(events: readonly AgentConversationFlowEvent[]): ReadonlySet<string> {
+  const ids = new Set<string>()
+  events.forEach((event, index) => {
+    if (event.kind !== "approval" || event.status !== "pending") return
+    const call = events[findApprovedCall(events, index)]
+    if (call && call.status !== "done" && call.status !== "failed") ids.add(call.id)
+  })
+  return ids
+}
+
 function outcomeOf(approval: AgentConversationFlowEvent): AgentConversationFlowEvent["approvalOutcome"] | undefined {
   if (approval.status === "done") return { decision: "approved", note: approval.approval?.decisionNote }
   if (approval.status === "failed") return { decision: "rejected", note: approval.approval?.decisionNote }
@@ -76,9 +87,14 @@ function foldApprovals(events: readonly AgentConversationFlowEvent[]): AgentConv
     const target = findApprovedCall(events, index)
     if (target >= 0) outcomes.set(target, outcome)
   })
+  const awaiting = callsAwaitingApproval(events)
   const out: AgentConversationFlowEvent[] = []
   events.forEach((event, index) => {
     if (dropped.has(index)) return
+    if (awaiting.has(event.id)) {
+      out.push(withLead(event, { toolPhase: "approving" }, "approval:pending"))
+      return
+    }
     const outcome = outcomes.get(index)
     out.push(
       outcome

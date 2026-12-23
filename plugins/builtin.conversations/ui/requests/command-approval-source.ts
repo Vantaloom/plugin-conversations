@@ -7,6 +7,7 @@ import type { AgentConversationFlowEvent } from "../modules/conversation-flow/ap
 import { t } from "@vantaloom/plugin-sdk/shared/i18n"
 
 import type { InputRequest, InputRequestDecision, InputRequestSource } from "../modules/input-requests/extension-points"
+import { reasonWithFactors } from "../flow/agent-conversation-flow/helpers/risk-factors"
 import { isHighRiskApproval } from "./approval-risk"
 import { NS } from "./i18n"
 import { firstLine } from "./pending-select"
@@ -28,7 +29,7 @@ export function approvalEventToRequest(event: AgentConversationFlowEvent): Input
       : undefined
   const highRisk = isHighRiskApproval(a)
   // 自动审批要的卡（护栏窗口、预筛交人工）带它的理由。
-  const reason = a?.gateReason?.trim()
+  const reason = reasonWithFactors(a?.gateReason?.trim() ?? "", a?.riskFactors)
   const payload: ApprovalPayload = { plan: (a as { acpKind?: string } | undefined)?.acpKind === "switch_mode" }
   const command = event.approval?.command?.trim()
   if (command) {

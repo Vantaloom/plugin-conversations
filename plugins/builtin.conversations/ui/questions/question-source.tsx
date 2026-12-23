@@ -8,7 +8,7 @@ import { t } from "@vantaloom/plugin-sdk/shared/i18n"
 import { QuestionCardBody } from "./question-card-body"
 import type { QuestionClient } from "./question-client"
 import { NS } from "./i18n"
-import { type AgentQuestion, questionOf } from "./question-model"
+import { type AgentQuestion, manyQuestionsText, questionOf } from "./question-model"
 
 export function createQuestionSource(client: QuestionClient): InputRequestSource {
   function Body(props: InputRequestBodyProps) {
@@ -30,7 +30,7 @@ export function createQuestionSource(client: QuestionClient): InputRequestSource
           body: "",
           bodyKind: "text",
           // 卡头的说明位：一题时是这题的短标签（不再在题目前另放一个小标签），多题时是提问的总说明。
-          caption: q.questions.length > 1 ? q.message : q.questions[0]?.header?.trim() || undefined,
+          caption: q.questions.length > 1 ? manyQuestionsText(q) : q.questions[0]?.header?.trim() || undefined,
           deadline: q.deadlineUnixMs ? { atMs: q.deadlineUnixMs, action: "expire" } : undefined,
           payload: q,
         })
@@ -43,7 +43,7 @@ export function createQuestionSource(client: QuestionClient): InputRequestSource
     Body,
     describe(request) {
       const q = request.payload as AgentQuestion | undefined
-      const text = (q?.message || q?.questions[0]?.question || "").trim()
+      const text = (q && q.questions.length > 1 ? manyQuestionsText(q) : q?.message || q?.questions[0]?.question || "").trim()
       return {
         icon: MessageCircleQuestionIcon,
         status: t(NS, "inbox.status"),

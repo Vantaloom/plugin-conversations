@@ -30,10 +30,17 @@ export function hasApprovalLine(event: AgentConversationFlowEvent, running: bool
   return Boolean(event.approvalTrail) || (!running && runsCommand(event))
 }
 
-export function approvalLine(event: AgentConversationFlowEvent, tr: ApprovalTranslate): ApprovalLine {
+/** explain：把自动审批的理由写明是哪些风险因素（对话流的 reasonWithFactors）。 */
+export function approvalLine(
+  event: AgentConversationFlowEvent,
+  tr: ApprovalTranslate,
+  explain: (reason: string, factors?: readonly string[]) => string,
+  awaiting = false
+): ApprovalLine {
+  if (awaiting) return { text: tr("approval.awaiting"), rejected: false }
   const trail = event.approvalTrail
   if (!trail) return { text: tr("approval.noRecord"), rejected: false }
-  const parts = trail.record ? recordParts(trail.record, trail.outcome, tr) : plainParts(trail, tr)
+  const parts = trail.record ? recordParts(trail.record, trail.outcome, tr, explain) : plainParts(trail, tr)
   if (trail.gateError) parts.push(tr("approval.gateError", { error: trail.gateError }))
   return { text: parts.join(" · "), rejected: trail.outcome === "rejected" || trail.outcome === "refused" }
 }
@@ -79,7 +86,12 @@ function plainParts(trail: AgentConversationFlowApprovalTrail, tr: ApprovalTrans
   }
 }
 
-function recordParts(record: AgentConversationFlowApprovalRecord, outcome: string, tr: ApprovalTranslate): string[] {
+function recordParts(
+  record: AgentConversationFlowApprovalRecord,
+  outcome: string,
+  tr: ApprovalTranslate,
+  explain: (reason: string, factors?: readonly string[]) => string
+): string[] {
   const by = record.decidedBy ?? ""
   const parts = [verdict(by, outcome, tr)]
   const path = pathKey(record)
@@ -92,8 +104,9 @@ function recordParts(record: AgentConversationFlowApprovalRecord, outcome: strin
   if (record.decisionNote && by !== "timeout") {
     parts.push(tr(by === "user" ? "approval.userNote" : "approval.reason", { note: record.decisionNote }))
   }
-  // 反思没有结论时，分类的理由里已经并进了同一句原因。
-  if (record.reason && !record.reflectionVerdict?.startsWith("undecided")) parts.push(record.reason)
+  // 反思没有结论时，分类的理由里并进了同一句原因，反思那一段已经写过。
+  const reason = (record.reason ?? "").replace(/；?危险反思没有得出结论[\s\S]*$/, "")
+  if (reason) parts.push(explain(reason, record.riskFactors))
   return parts
 }
 

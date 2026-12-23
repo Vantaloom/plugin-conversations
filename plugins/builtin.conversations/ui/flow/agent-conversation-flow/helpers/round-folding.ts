@@ -179,6 +179,9 @@ function activityPhrase(event: AgentConversationFlowEvent): string {
 }
 
 function liveActivityLabel(segment: AgentConversationFlowEvent[]): string {
+  // 有调用在等批准：整轮都停在它上面，它也还没开始跑，不写「正在运行」。
+  const waiting = segment.find((event) => event.toolPhase === "approving")
+  if (waiting) return t(NS, "activity.awaitApproval", { target: (waiting.shellMeta?.command ?? waiting.title ?? "").trim() })
   const last = segment[segment.length - 1]
   return t(NS, "activity.inProgress", {
     phrase: last ? activityPhrase(last) : t(NS, "kind.thinking"),
