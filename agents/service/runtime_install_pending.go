@@ -197,14 +197,10 @@ func (h *Handler) stopSessionsUsingInstall(baseRtID string) int {
 	sessions := h.sessionsUsingInstall(baseRtID)
 	h.sessMu.Lock()
 	for _, sess := range sessions {
-		if cur := h.sessions[sess.conversationID]; cur == sess {
-			delete(h.sessions, sess.conversationID)
-		}
+		h.retireLocked(sess)
 	}
 	h.sessMu.Unlock()
-	for _, sess := range sessions {
-		h.closeForRestart(sess, restartForInstall)
-	}
+	h.closeAllForRestart(sessions, restartForInstall)
 	deadline := time.After(10 * time.Second)
 	for _, sess := range sessions {
 		if sess.mp == nil {

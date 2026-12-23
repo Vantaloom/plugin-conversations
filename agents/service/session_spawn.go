@@ -31,6 +31,9 @@ func (h *Handler) spawnManagedSession(
 	includeHistory bool,
 ) (*managedACPSession, error) {
 	convID := req.GetConversationId()
+	if err := h.awaitRetired(ctx, convID); err != nil {
+		return nil, err
+	}
 	selfNodeID := h.env.EffectiveNodeID()
 	roots, remoteMounts, remoteNodes := node.PartitionWorkspaces(req.GetWorkspaceRoots(), req.GetRemoteWorkspaces(), selfNodeID)
 	accessibleMachines := mergeRemoteMachineIDs(req.GetAccessibleMachineIds(), remoteNodes, selfNodeID)

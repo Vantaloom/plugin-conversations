@@ -265,16 +265,14 @@ func (h *Handler) evictUnsnapshottedSessionsForExactRuntime(runtimeID string) {
 	}
 	var toClose []*managedACPSession
 	h.sessMu.Lock()
-	for cid, sess := range h.sessions {
+	for _, sess := range h.sessions {
 		if sess.runtimeID == rtID && strings.TrimSpace(sess.launchConfigJSON) == "" {
 			toClose = append(toClose, sess)
-			delete(h.sessions, cid)
+			h.retireLocked(sess)
 		}
 	}
 	h.sessMu.Unlock()
-	for _, sess := range toClose {
-		h.closeForRestart(sess, restartForConfig)
-	}
+	h.closeAllForRestart(toClose, restartForConfig)
 }
 
 func applyPersistedOverrideToDescriptor(desc *acphostv1.AgentRuntimeDescriptor, p persistedRuntimeOverride) {

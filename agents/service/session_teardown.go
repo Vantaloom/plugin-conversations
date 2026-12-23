@@ -122,8 +122,8 @@ func (s *managedACPSession) closeNow() {
 
 func (h *Handler) removeDeadSession(conversationID string, dead *managedACPSession) {
 	h.sessMu.Lock()
-	if cur := h.sessions[conversationID]; cur == dead {
-		delete(h.sessions, conversationID)
+	if h.sessions[conversationID] == dead {
+		h.retireLocked(dead)
 	}
 	h.sessMu.Unlock()
 }

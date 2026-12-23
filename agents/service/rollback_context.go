@@ -184,7 +184,7 @@ func (h *Handler) dropSessionForRestart(convID, why string) bool {
 	sess := h.sessions[convID]
 	if sess != nil {
 		sess.superseded.Store(true)
-		delete(h.sessions, convID)
+		h.retireLocked(sess)
 	}
 	h.sessMu.Unlock()
 	if sess == nil {

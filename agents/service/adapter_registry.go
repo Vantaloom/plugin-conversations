@@ -169,18 +169,16 @@ func (h *Handler) evictSessionsByRuntime(runtimeIDs []string) {
 
 	var toClose []*managedACPSession
 	h.sessMu.Lock()
-	for cid, sess := range h.sessions {
+	for _, sess := range h.sessions {
 		_, matchRT := evictSet[sess.runtimeID]
 		_, matchBase := evictSet[sess.baseRuntimeID]
 		if matchRT || matchBase {
 			toClose = append(toClose, sess)
-			delete(h.sessions, cid)
+			h.retireLocked(sess)
 		}
 	}
 	h.sessMu.Unlock()
-	for _, sess := range toClose {
-		h.closeForRestart(sess, restartForConfig)
-	}
+	h.closeAllForRestart(toClose, restartForConfig)
 }
 
 // storeRuntimeProbe caches a probe started at generation gen — unless an override was deleted or changed while it ran

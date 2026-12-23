@@ -137,6 +137,7 @@ type Handler struct {
 
 	sessMu        sync.Mutex
 	sessions      map[string]*managedACPSession
+	retired       map[string][]<-chan struct{} // session_handover.go
 	launchCancels map[string]*inflightLaunch
 	convRoots     map[string][]string
 	convRemote    map[string]convRemoteScope

@@ -227,7 +227,7 @@ func (h *Handler) StartTurn(
 		sess.needsRespawnForEffort(turnReq)) {
 		old := sess
 		old.superseded.Store(true)
-		delete(h.sessions, convID)
+		h.retireLocked(old)
 		sess = nil
 		go h.closeForRestart(old, restartForLaunch)
 	}

@@ -139,6 +139,11 @@ func (h *Handler) closeConversation(convID string, deadline time.Time) (bool, er
 		errs = append(errs, err)
 	}
 	h.cleanupRemoteConversationResourcesBestEffort(convID, remoteScope.accessibleMachines, deadline)
+	exitCtx, cancel := context.WithDeadline(context.Background(), deadline)
+	defer cancel()
+	if err := h.awaitRetired(exitCtx, convID); err != nil {
+		errs = append(errs, fmt.Errorf("wait for the agent to exit: %w", err))
+	}
 	// Everything of it has stopped: its agent's runtime folder goes too (runtime_dirs.go). When something still runs
 	// the delete fails anyway and the folder stays for the agent that may be started there again.
 	if len(errs) == 0 {
