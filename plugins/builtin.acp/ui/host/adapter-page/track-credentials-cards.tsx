@@ -88,13 +88,11 @@ export function TrackCredentialsCard({
     directUrl,
     directKey,
     backendSavedUrl,
-    directHeaders: override?.directHeaders,
   })
   latestDirectRef.current = {
     directUrl,
     directKey,
     backendSavedUrl,
-    directHeaders: override?.directHeaders,
   }
 
   const enqueueSavePatch = React.useCallback(
@@ -138,11 +136,9 @@ export function TrackCredentialsCard({
       patch.directApiKey = cleanKey
       committedKeyRef.current = cleanKey
     }
-    if (cur.directHeaders) patch.directHeaders = cur.directHeaders
     const ok = await enqueueSavePatch(patch)
     if (ok) {
-      if (needKey) {
-        committedKeyRef.current = null
+      if (needKey && latestDirectRef.current.directKey.trim() === cleanKey) {
         onDirectKeyChange("")
       }
     } else {
@@ -247,17 +243,6 @@ export function TrackCredentialsCard({
       directModelsFilterInitialized: true,
       enabledDirectModels: Array.from(nextChecked),
     })
-  }
-
-  const handleCommitDirectApiKey = async () => {
-    const val = directKey.trim()
-    if (!val || val === committedKeyRef.current) return
-    committedKeyRef.current = val
-    const ok = await enqueueSavePatch({ runtimeId, directApiKey: val })
-    committedKeyRef.current = null
-    if (ok) {
-      onDirectKeyChange("")
-    }
   }
 
   const handleCopyDirectKey = async () => {
@@ -417,21 +402,9 @@ export function TrackCredentialsCard({
           runtime={runtime}
           directUrl={directUrl}
           onDirectUrlChange={onDirectUrlChange}
-          onDirectUrlBlur={() => {
-            const nextUrl = directUrl.trim()
-            const prev = committedUrlRef.current ?? latestDirectRef.current.backendSavedUrl
-            if (nextUrl !== prev) {
-              committedUrlRef.current = nextUrl
-              void enqueueSavePatch({ runtimeId, directBaseUrl: nextUrl }).then((ok) => {
-                if (!ok) {
-                  committedUrlRef.current = null
-                }
-              })
-            }
-          }}
+          onCommitCredentials={() => void flushPendingDirectCredentials()}
           directKey={directKey}
           onDirectKeyChange={onDirectKeyChange}
-          onCommitDirectApiKey={() => void handleCommitDirectApiKey()}
           copiedDirectKey={copiedDirectKey}
           onCopyDirectKey={() => void handleCopyDirectKey()}
           manualModelInput={manualModelInput}

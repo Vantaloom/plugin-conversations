@@ -168,7 +168,8 @@ export function auditConversationParameters(params: {
   const latestPreserveNative = isBuiltin
     ? true
     : (ov?.preserveNativeToolsInGateway ?? rt?.preserveNativeToolsInGateway ?? true)
-  const latestDirectUrl = isBuiltin ? "" : (ov?.directBaseUrl ?? rt?.directBaseUrl ?? "").trim()
+  // A cleared URL on the profile takes precedence over a cached runtime descriptor.
+  const effectiveDirectBaseUrl = isBuiltin ? "" : ((ov ? ov.directBaseUrl : rt?.directBaseUrl) ?? "").trim()
 
   const hasFrozenSnapshot = Boolean(snap)
   const effectiveAlias = isBuiltin ? "" : hasFrozenSnapshot ? snap!.launchAlias : latestAlias
@@ -188,11 +189,6 @@ export function auditConversationParameters(params: {
     : hasFrozenSnapshot
       ? snap!.preserveNativeToolsInGateway
       : latestPreserveNative
-  const effectiveDirectBaseUrl = isBuiltin
-    ? ""
-    : hasFrozenSnapshot
-      ? snap!.directBaseUrl
-      : latestDirectUrl
 
   const makeParamProvenance = (isSessionCustom = false): ParameterProvenanceKind => {
     if (isBuiltin) return "builtin"
@@ -312,14 +308,14 @@ export function auditConversationParameters(params: {
     })
 
     // 7. Direct Base URL (when in direct mode or configured)
-    if (effectiveTrack === "direct" || effectiveDirectBaseUrl || latestDirectUrl) {
+    if (effectiveTrack === "direct" || effectiveDirectBaseUrl) {
       rows.push({
         id: "directBaseUrl",
         effectiveValue: formatters.formatDirectUrl(effectiveDirectBaseUrl),
-        latestValue: formatters.formatDirectUrl(latestDirectUrl),
+        latestValue: formatters.formatDirectUrl(effectiveDirectBaseUrl),
         sourceName: latestDisplayName,
-        provenance: makeParamProvenance(customEdited),
-        drift: makeParamDrift(effectiveDirectBaseUrl === latestDirectUrl),
+        provenance: isDerived ? "live_derived" : "live_global",
+        drift: latestProfileExists ? "match" : "profile_deleted",
       })
     }
   }

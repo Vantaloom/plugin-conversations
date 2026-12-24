@@ -146,7 +146,10 @@ func (h *Handler) StartTurn(
 		currentAlias = strings.TrimSpace(ovEffective.LaunchAlias)
 	}
 	reqTrack := h.resolveEffectiveTrackForTurn(ctx, turnReq.GetTrackMode(), ovEffective, hasOv, turnBaseRtID)
-	wantSettings := h.computeLaunchSettingsSnapshot(ctx, turnReq, ovState)
+	if reqTrack == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_DIRECT_ENDPOINT {
+		currentAlias = "" // prepareLaunchPlan does not use a subscription alias for direct endpoints.
+	}
+	wantSettings := computeLaunchSettingsSnapshotWithTrack(turnReq, ovState, reqTrack)
 	// An external agent's sub-agent models live in its environment, and an adapter may have written the conversation's
 	// model list into its config: a change restarts it before this turn (E6).
 	convLaunch, subErr := h.conversationLaunchFor(ctx, turnReq, ovState)

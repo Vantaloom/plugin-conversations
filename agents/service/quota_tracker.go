@@ -265,7 +265,8 @@ func (h *Handler) queryQuotaViaAdapter(
 			log.Printf("acp-host: quota query: %v", err)
 		}
 	}()
-	plan, _, _, _, err := h.prepareLaunchPlan(qCtx, rtDir, "", synthTurnReq, acp.McpServerSpec{}, false, conversationLaunch{}, nil)
+	ovState, _ := h.overridesStore.Get()
+	plan, _, _, _, err := h.prepareLaunchPlan(qCtx, rtDir, "", synthTurnReq, ovState, acp.McpServerSpec{}, false, conversationLaunch{}, nil)
 	if err != nil {
 		return nil, err
 	}

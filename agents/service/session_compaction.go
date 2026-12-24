@@ -179,6 +179,41 @@ func (h *Handler) recordCompactCommand(ctx context.Context, convID, commandText 
 	return roundID, instructions, nil
 }
 
+// Like a prompt, a new compaction can contact the upstream. Retire an idle
+// relay before reuse, never a turn or a compaction already in flight.
+func (h *Handler) sessionForCompaction(convID string) (*managedACPSession, error) {
+	h.sessMu.Lock()
+	defer h.sessMu.Unlock()
+	sess := h.sessions[convID]
+	if sess == nil || sess.isClosed() {
+		return nil, nil
+	}
+	if sess.trackMode != acphostv1.AgentTrackMode_AGENT_TRACK_MODE_DIRECT_ENDPOINT ||
+		sess.launchSettings.directConnection == (directConnectionFingerprint{}) {
+		return sess, nil
+	}
+	state, _ := h.overridesStore.Get()
+	if sess.launchSettings.directConnection == directConnectionID(state.Overrides[sess.runtimeID]) {
+		return sess, nil
+	}
+	sess.mu.Lock()
+	busy := sess.activeTurn != nil || sess.compacting || sess.taskModeEvalCancel != nil
+	sess.mu.Unlock()
+	if busy {
+		return nil, compactionBusyError()
+	}
+	sess.superseded.Store(true)
+	h.retireLocked(sess)
+	go h.closeForRestart(sess, restartForConfig)
+	return nil, nil
+}
+
+func compactionBusyError() error {
+	busy := connect.NewError(connect.CodeFailedPrecondition, errors.New("会话正在运行中，请等待本轮完成后再压缩上下文"))
+	busy.Meta().Set("Vantaloom-Compaction-Reason", "session-busy")
+	return busy
+}
+
 // CompactSession triggers native context compaction on the conversation's ACP agent (`session/compact`,
 // or `/compact` via `session/prompt` on external ACP servers like `agy acp` that implement compaction as a slash command),
 // projects the `CompressionRow` into the conversation timeline, and persists the reduced post-compaction token count.
@@ -233,12 +268,9 @@ func (h *Handler) CompactSession(
 		}
 	}
 
-	h.sessMu.Lock()
-	sess := h.sessions[convID]
-	h.sessMu.Unlock()
-
-	if sess != nil && sess.isClosed() {
-		sess = nil
+	sess, err := h.sessionForCompaction(convID)
+	if err != nil {
+		return nil, err
 	}
 	if sess == nil {
 		if rtID == "" {
@@ -309,9 +341,7 @@ func (h *Handler) CompactSession(
 	}
 	if sess.activeTurn != nil || sess.compacting {
 		sess.mu.Unlock()
-		busy := connect.NewError(connect.CodeFailedPrecondition, errors.New("会话正在运行中，请等待本轮完成后再压缩上下文"))
-		busy.Meta().Set("Vantaloom-Compaction-Reason", "session-busy")
-		return nil, busy
+		return nil, compactionBusyError()
 	}
 	// While it compacts the conversation counts as busy: wakes, interjections and scheduled sends wait in the inbox
 	// and are handed over when it is done (inbox.go handOverWaiting).

@@ -26,6 +26,7 @@ func (h *Handler) prepareLaunchPlan(
 	runtimeDataDir string,
 	staticContract string,
 	req *acphostv1.StartTurnRequest,
+	ovState persistedOverridesState,
 	httpSpec acp.McpServerSpec,
 	includeHistory bool,
 	sub conversationLaunch,
@@ -68,7 +69,6 @@ func (h *Handler) prepareLaunchPlan(
 		return nil, nil, "", "", errors.New("runtime_id is required")
 	}
 
-	ovState, _ := h.overridesStore.Get()
 	ovPersisted, hasOv, baseRtID := resolveEffectiveOverrideForTurn(req, ovState)
 	var ovProto *acphostv1.RuntimeOverrideConfig
 	var activeAlias string
@@ -103,6 +103,9 @@ func (h *Handler) prepareLaunchPlan(
 		gwURL = ""
 		gwType = ""
 		directURL = strings.TrimSpace(ovPersisted.DirectBaseURL)
+		if directURL == "" {
+			return nil, nil, "", baseRtID, errors.New("当前智能体缺少专属直连地址，请在智能体设置中检查地址和密钥后重试")
+		}
 		var decErr error
 		directKey, decErr = h.decryptSecret(ovPersisted.DirectAPIKeyCipher)
 		if decErr != nil {

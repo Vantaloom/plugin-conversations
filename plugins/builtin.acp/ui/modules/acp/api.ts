@@ -141,7 +141,7 @@ export function buildConversationLaunchSnapshot(
     launchAlias: (ov?.launchAlias ?? rt?.activeLaunchAlias ?? "").trim(),
     proxyId: (ov?.proxyId ?? rt?.proxyId ?? "").trim(),
     preserveNativeToolsInGateway: preserveNative,
-    directBaseUrl: (ov?.directBaseUrl ?? rt?.directBaseUrl ?? "").trim(),
+    directBaseUrl: "", // Legacy snapshot field. Direct credentials belong to the agent.
     permissionModeId: NEW_CONVERSATION_PERMISSION_MODE,
   }
 }

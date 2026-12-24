@@ -30,7 +30,6 @@ type portableLaunchSnapshot struct {
 	LaunchAlias                  string `json:"launchAlias,omitempty"`
 	ProxyID                      string `json:"proxyId,omitempty"`
 	PreserveNativeToolsInGateway *bool  `json:"preserveNativeToolsInGateway,omitempty"`
-	DirectBaseURL                string `json:"directBaseUrl,omitempty"`
 }
 
 func sameMachineNode(nodeA, nodeB, selfID string) bool {

@@ -20,10 +20,9 @@ export function DirectEndpointFields({
   directProtocol,
   directUrl,
   onDirectUrlChange,
-  onDirectUrlBlur,
+  onCommitCredentials,
   directKey,
   onDirectKeyChange,
-  onCommitDirectApiKey,
   copiedDirectKey,
   onCopyDirectKey,
   manualModelInput,
@@ -41,10 +40,9 @@ export function DirectEndpointFields({
   runtime: AgentRuntime | undefined
   directUrl: string
   onDirectUrlChange: (val: string) => void
-  onDirectUrlBlur: () => void
+  onCommitCredentials: () => void
   directKey: string
   onDirectKeyChange: (val: string) => void
-  onCommitDirectApiKey: () => void
   copiedDirectKey: boolean
   onCopyDirectKey: () => void
   manualModelInput: string
@@ -59,6 +57,13 @@ export function DirectEndpointFields({
   defaultModelIcon: ModelIconComponent | undefined
 }) {
   const _t = useT(NS)
+  const urlInput = React.useRef<HTMLInputElement>(null)
+  const keyInput = React.useRef<HTMLInputElement>(null)
+  // Tab or click between the two fields without publishing a half-edited pair.
+  const commitOnLeave = (e: React.FocusEvent<HTMLInputElement>) => {
+    if (e.relatedTarget && (e.relatedTarget === urlInput.current || e.relatedTarget === keyInput.current)) return
+    onCommitCredentials()
+  }
   const preview = directProtocol === "anthropic-messages"
     ? claudeDirectPreview(directUrl) : runtime?.directNormalizedUrl
 
@@ -76,9 +81,10 @@ export function DirectEndpointFields({
           ) : null}
         </div>
         <Input
+          ref={urlInput}
           value={directUrl}
           onChange={(e) => onDirectUrlChange(e.target.value)}
-          onBlur={onDirectUrlBlur}
+          onBlur={commitOnLeave}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.currentTarget.blur()
           }}
@@ -91,10 +97,11 @@ export function DirectEndpointFields({
         <span className="text-body text-foreground">{_t("adapter.directKeyLabel")}</span>
         <div className="flex items-center gap-1.5">
           <Input
+            ref={keyInput}
             type="password"
             value={directKey}
             onChange={(e) => onDirectKeyChange(e.target.value)}
-            onBlur={onCommitDirectApiKey}
+            onBlur={commitOnLeave}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur()
             }}

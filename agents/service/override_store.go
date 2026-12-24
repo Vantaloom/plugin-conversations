@@ -132,20 +132,19 @@ func (h *Handler) UpsertRuntimeOverride(
 			persisted.DirectAPIKeyCipher = prev.DirectAPIKeyCipher
 			persisted.DirectAPIKeyMasked = prev.DirectAPIKeyMasked
 		}
+		// Direct connection edits are picked up on the next turn or compaction.
+		// Do not interrupt a running turn, even on a pre-snapshot conversation.
 		shouldEvictSessions = prev.Disabled != persisted.Disabled ||
 			prev.ExecutablePath != persisted.ExecutablePath ||
 			prev.LaunchAlias != persisted.LaunchAlias ||
 			prev.DefaultTrackMode != persisted.DefaultTrackMode ||
 			prev.ProxyID != persisted.ProxyID ||
-			prev.DirectBaseURL != persisted.DirectBaseURL ||
-			prev.DirectAPIKeyCipher != persisted.DirectAPIKeyCipher ||
 			prev.BaseRuntimeID != persisted.BaseRuntimeID ||
 			!boolPtrEqual(prev.DefaultStripNativeTools, persisted.DefaultStripNativeTools) ||
 			!boolPtrEqual(prev.PreserveNativeToolsInGateway, persisted.PreserveNativeToolsInGateway) ||
 			!slices.Equal(prev.DefaultArgs, persisted.DefaultArgs) ||
 			!slices.Equal(prev.ExtraArgs, persisted.ExtraArgs) ||
-			!maps.Equal(prev.ExtraEnv, persisted.ExtraEnv) ||
-			!maps.Equal(prev.DirectHeaders, persisted.DirectHeaders)
+			!maps.Equal(prev.ExtraEnv, persisted.ExtraEnv)
 		finalSaved = persisted
 		nextMap := make(map[string]persistedRuntimeOverride, len(cur.Overrides)+1)
 		maps.Copy(nextMap, cur.Overrides)
@@ -163,8 +162,6 @@ func (h *Handler) UpsertRuntimeOverride(
 			// Disabling an adapter evicts both `rtID` and derived profiles that rely on its underlying protocol bridge.
 			h.evictSessionsByRuntime([]string{rtID})
 		} else {
-			// Editing global/profile settings ONLY evicts un-snapshotted sessions of `rtID` itself;
-			// derived standalone profiles and conversations with frozen `launchConfigJSON` remain 100% isolated!
 			h.evictUnsnapshottedSessionsForExactRuntime(rtID)
 		}
 	}

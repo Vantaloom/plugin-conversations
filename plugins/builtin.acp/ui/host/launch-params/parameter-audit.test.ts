@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { parseConversationLaunchSnapshot, serializeConversationLaunchSnapshot } from "../launch-snapshot"
 
 import {
   type AuditAdapterCatalog,
@@ -27,6 +28,30 @@ const fmt: AuditFormatters = {
 }
 
 describe("auditConversationParameters", () => {
+  it("uses the agent's live direct URL while preserving other frozen parameters", () => {
+    const runtime = "claude-code--direct"
+    const launchConfigJson = JSON.stringify({
+      version: 1, runtimeId: runtime, baseRuntimeId: "claude-code", trackMode: "direct",
+      directBaseUrl: "https://old.invalid", proxyId: "frozen",
+    })
+    const snapshot = parseConversationLaunchSnapshot(launchConfigJson)!
+    assert.equal(snapshot.directBaseUrl, "")
+    assert.equal("directBaseUrl" in JSON.parse(serializeConversationLaunchSnapshot(snapshot)), false)
+    for (const url of ["https://new.invalid", undefined]) {
+      const audit = auditConversationParameters({
+        record: { id: "conv", title: "Test", runtime, trackMode: "direct", launchConfigJson },
+        runtimes: [{ id: runtime, name: "Test", kind: "acp", installed: true, directBaseUrl: "https://cached.invalid" }],
+        overrides: [{ runtimeId: runtime, baseRuntimeId: "claude-code", directBaseUrl: url, proxyId: "changed" }],
+        adapterCatalog: CATALOG, formatters: fmt,
+      })
+      const row = audit.rows.find((r) => r.id === "directBaseUrl")
+      assert.equal(row?.effectiveValue, url ?? "(empty)")
+      assert.equal(row?.provenance, "live_derived")
+      assert.equal(row?.drift, "match")
+      assert.equal(audit.effectiveProxyId, "frozen")
+    }
+  })
+
   it("preserves frozen reclaude parameters and flags drift when latest derived agent changes", () => {
     const frozenJson = JSON.stringify({
       version: 1,

@@ -128,7 +128,7 @@ export function useConversationLaunchAudit(conversationId: string) {
         launchAlias: audit.effectiveAlias,
         proxyId: audit.effectiveProxyId,
         preserveNativeToolsInGateway: audit.effectivePreserveNative,
-        directBaseUrl: audit.effectiveDirectBaseUrl,
+        directBaseUrl: "",
         ...(createdMode ? { permissionModeId: createdMode } : {}),
         ...overridesPatch,
       }
@@ -158,7 +158,6 @@ export function useConversationLaunchAudit(conversationId: string) {
       ).trim(),
       preserveNativeToolsInGateway:
         ov?.preserveNativeToolsInGateway ?? rt?.preserveNativeToolsInGateway ?? true,
-      directBaseUrl: (ov?.directBaseUrl ?? rt?.directBaseUrl ?? "").trim(),
     })
     conversations.update(conversationId, {
       runtimeName: latestName,

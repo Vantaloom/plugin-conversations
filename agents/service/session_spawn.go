@@ -98,7 +98,9 @@ func (h *Handler) spawnManagedSession(
 	settingsSnap.subagentModels = sub.key
 
 	var deeplinkHandoff string
-	plan, priorRounds, activeAlias, baseRtID, err := h.prepareLaunchPlan(ctx, rtDir, staticContract, req, httpSpec, includeHistory, sub, &deeplinkHandoff)
+	// Record exactly the configuration handed to the process, even if the user
+	// saves another edit while we are preparing its models or history.
+	plan, priorRounds, activeAlias, baseRtID, err := h.prepareLaunchPlan(ctx, rtDir, staticContract, req, ovState, httpSpec, includeHistory, sub, &deeplinkHandoff)
 	if err != nil {
 		unbindMCP()
 		if unboundCleanupDir != "" {

@@ -237,13 +237,12 @@ func TestHelperSnapshotIsolationMockAgent(t *testing.T) {
 	os.Exit(0)
 }
 
-func TestOfficialModelIsolationDerivedIndependenceAndFrozenConversationSnapshot(t *testing.T) {
+func snapshotTestHost(t *testing.T) (*Handler, *snapshotMockAdapter, *snapshotAuditConvServer) {
+	t.Helper()
 	testBin, err := os.Executable()
 	if err != nil {
 		t.Fatalf("os.Executable: %v", err)
 	}
-	ctx := agentTestContext(t)
-
 	convSrv := newSnapshotAuditConvServer()
 	mux := http.NewServeMux()
 	hPath, hHandler := harnessv1connect.NewHarnessServiceHandler(newTestHarnessStub())
@@ -251,14 +250,14 @@ func TestOfficialModelIsolationDerivedIndependenceAndFrozenConversationSnapshot(
 	mux.Handle(hPath, hHandler)
 	mux.Handle(cPath, cHandler)
 	srv := httptest.NewServer(mux)
-	defer srv.Close()
+	t.Cleanup(srv.Close)
 
 	adapter := &snapshotMockAdapter{testBin: testBin}
 	aMux := http.NewServeMux()
 	aPath, aHandler := acp_hostv1connect.NewAcpAdapterServiceHandler(adapter)
 	aMux.Handle(aPath, aHandler)
 	aSrv := httptest.NewServer(aMux)
-	defer aSrv.Close()
+	t.Cleanup(aSrv.Close)
 
 	host, err := NewHandler(t.TempDir(), Options{
 		SessionFiles:  testSessionFiles(t),
@@ -271,7 +270,79 @@ func TestOfficialModelIsolationDerivedIndependenceAndFrozenConversationSnapshot(
 	if err != nil {
 		t.Fatalf("NewHandler: %v", err)
 	}
-	defer func() { _ = host.Close() }()
+	t.Cleanup(func() { _ = host.Close() })
+	return host, adapter, convSrv
+}
+
+func TestDirectConnectionFollowsExactAgentAcrossTurns(t *testing.T) {
+	host, adapter, _ := snapshotTestHost(t)
+	ctx := agentTestContext(t)
+	const rt = "claude-code--direct"
+	const snapshot = `{"version":1,"runtimeId":"claude-code--direct","baseRuntimeId":"claude-code","trackMode":"direct","directBaseUrl":"https://old.invalid","launchAlias":"old-alias","executablePath":"pinned"}`
+	const track = acphostv1.AgentTrackMode_AGENT_TRACK_MODE_DIRECT_ENDPOINT
+	save := func(url, key, header string) {
+		t.Helper()
+		_, err := host.UpsertRuntimeOverride(ctx, connect.NewRequest(&acphostv1.UpsertRuntimeOverrideRequest{
+			OverrideConfig: &acphostv1.RuntimeOverrideConfig{
+				RuntimeId: rt, BaseRuntimeId: "claude-code", DefaultTrackMode: track,
+				DirectBaseUrl: url, DirectApiKey: key, DirectHeaders: map[string]string{"X-Test": header},
+			},
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	turn := func(round string) error {
+		_, err := host.StartTurn(ctx, connect.NewRequest(&acphostv1.StartTurnRequest{
+			ConversationId: "direct", RuntimeId: rt, LaunchConfigJson: snapshot,
+			RoundId: round, PromptText: "hello", ModelId: "opus", WaitUntilComplete: true,
+		}))
+		return err
+	}
+	check := func(round string, launches int, url, key, header string) {
+		t.Helper()
+		if err := turn(round); err != nil {
+			t.Fatal(err)
+		}
+		adapter.mu.Lock()
+		defer adapter.mu.Unlock()
+		if len(adapter.launches) != launches {
+			t.Fatalf("launches = %d, want %d", len(adapter.launches), launches)
+		}
+		got := adapter.launches[launches-1]
+		if got.GetDirectBaseUrl() != url || got.GetDirectApiKey() != key || got.GetDirectHeaders()["X-Test"] != header ||
+			got.GetUserOverride().GetExecutablePath() != "pinned" || got.GetTrackMode() != track {
+			t.Fatal("wrong direct connection or launch policy")
+		}
+	}
+	const a, b = "https://first.invalid", "https://second.invalid"
+	save(a, "key1", "one")
+	check("one", 1, a, "key1", "one")
+	check("reuse", 1, a, "key1", "one")
+	save(a, "key2", "one")
+	check("key", 2, a, "key2", "one")
+	save(a, "", "two")
+	check("header", 3, a, "key2", "two")
+	save(b, "", "two")
+	check("url", 4, b, "key2", "two")
+	sess, err := host.sessionForCompaction("direct")
+	if err != nil || sess == nil {
+		t.Fatal("unchanged relay should be reused")
+	}
+	save(b, "key3", "two")
+	if next, err := host.sessionForCompaction("direct"); err != nil || next != nil {
+		t.Fatal("compaction must retire a stale relay")
+	}
+	check("cold", 5, b, "key3", "two")
+	save("", "", "two")
+	if err := turn("cleared"); err == nil || !strings.Contains(err.Error(), "专属直连地址") {
+		t.Fatalf("cleared URL should fail before contacting the old site: %v", err)
+	}
+}
+
+func TestOfficialModelIsolationDerivedIndependenceAndFrozenConversationSnapshot(t *testing.T) {
+	host, adapter, convSrv := snapshotTestHost(t)
+	ctx := agentTestContext(t)
 
 	// 1. Official turn populates OfficialModels (`default`, `opus`) AND persists `modelRef: "claude-opus-5-5"` on reply!
 	preserveTrue := true
@@ -293,7 +364,7 @@ func TestOfficialModelIsolationDerivedIndependenceAndFrozenConversationSnapshot(
 	}
 	convSrv.mu.Unlock()
 
-	_, err = host.UpsertRuntimeOverride(ctx, connect.NewRequest(&acphostv1.UpsertRuntimeOverrideRequest{
+	_, err := host.UpsertRuntimeOverride(ctx, connect.NewRequest(&acphostv1.UpsertRuntimeOverrideRequest{
 		Meta: &commonv1.CommandMeta{TargetNodeId: "local"},
 		OverrideConfig: &acphostv1.RuntimeOverrideConfig{
 			RuntimeId:        "claude-code",

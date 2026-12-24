@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -151,8 +152,22 @@ func (s *managedACPSession) remoteScope() ([]string, []*commonv1.MachinePath) {
 	return slices.Clone(s.accessibleMachines), cloneMachinePathSlice(s.remoteMounts)
 }
 
+type directConnectionFingerprint [sha256.Size]byte
+
+// The relay is process-local. Compare its complete input at turn boundaries,
+// without retaining a plaintext key or authentication headers in the session.
+func directConnectionID(ov persistedRuntimeOverride) directConnectionFingerprint {
+	// encoding/json sorts string map keys. Empty and nil headers are equivalent.
+	raw, _ := json.Marshal(struct {
+		URL     string
+		Cipher  string
+		Headers map[string]string `json:",omitempty"`
+	}{strings.TrimSpace(ov.DirectBaseURL), ov.DirectAPIKeyCipher, ov.DirectHeaders})
+	return sha256.Sum256(raw)
+}
+
 type sessionLaunchSettings struct {
-	directBaseURL          string
+	directConnection       directConnectionFingerprint
 	proxyID                string
 	stripNativeTools       bool
 	preserveOfficialPrompt bool
@@ -164,8 +179,8 @@ type sessionLaunchSettings struct {
 	contextSyncDisabled    bool
 }
 
-// ConversationLaunchSnapshot freezes a conversation's effective agent runtime parameters at creation or fork time
-// so subsequent edits to global adapter settings or derived agent profiles never silently mutate existing conversations.
+// Freeze identity and launch policy. Ignore legacy directBaseUrl: the endpoint,
+// key and headers must always come from the same revision of this exact profile.
 type ConversationLaunchSnapshot struct {
 	Version                      int    `json:"version"`
 	CapturedAtUnixMs             int64  `json:"capturedAtUnixMs,omitempty"`
@@ -180,7 +195,6 @@ type ConversationLaunchSnapshot struct {
 	LaunchAlias                  string `json:"launchAlias,omitempty"`
 	ProxyID                      string `json:"proxyId,omitempty"`
 	PreserveNativeToolsInGateway *bool  `json:"preserveNativeToolsInGateway,omitempty"`
-	DirectBaseURL                string `json:"directBaseUrl,omitempty"`
 }
 
 func parseConversationLaunchSnapshot(raw string) (ConversationLaunchSnapshot, bool) {
@@ -233,9 +247,6 @@ func resolveEffectiveOverrideForTurn(
 			v := *snap.PreserveNativeToolsInGateway
 			ovPersisted.PreserveNativeToolsInGateway = &v
 		}
-		if strings.TrimSpace(snap.DirectBaseURL) != "" {
-			ovPersisted.DirectBaseURL = strings.TrimSpace(snap.DirectBaseURL)
-		}
 	}
 	return ovPersisted, hasOv, baseRtID
 }
@@ -282,8 +293,12 @@ func computeLaunchSettingsSnapshotWithTrack(
 		preservePrompt = true
 	}
 
+	var directConnection directConnectionFingerprint
+	if reqTrack == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_DIRECT_ENDPOINT {
+		directConnection = directConnectionID(ovPersisted)
+	}
 	return sessionLaunchSettings{
-		directBaseURL:          strings.TrimSpace(ovPersisted.DirectBaseURL),
+		directConnection:       directConnection,
 		proxyID:                strings.TrimSpace(ovPersisted.ProxyID),
 		stripNativeTools:       strip,
 		preserveOfficialPrompt: preservePrompt,

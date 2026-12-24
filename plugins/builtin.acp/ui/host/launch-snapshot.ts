@@ -48,7 +48,7 @@ export function parseConversationLaunchSnapshot(
         typeof parsed.preserveNativeToolsInGateway === "boolean"
           ? parsed.preserveNativeToolsInGateway
           : true,
-      directBaseUrl: (parsed.directBaseUrl ?? "").trim(),
+      directBaseUrl: "", // Ignore endpoints frozen by older versions.
       permissionModeId:
         typeof parsed.permissionModeId === "string" && parsed.permissionModeId.trim()
           ? parsed.permissionModeId.trim()
@@ -60,7 +60,7 @@ export function parseConversationLaunchSnapshot(
 }
 
 export function serializeConversationLaunchSnapshot(snap: ConversationLaunchSnapshot): string {
-  return JSON.stringify(snap)
+  return JSON.stringify({ ...snap, directBaseUrl: undefined })
 }
 
 export function computeConnectionPoolKey(runtimeId: string, trackMode: AcpTrackMode): string {
