@@ -1,3 +1,4 @@
+import { useUiState } from "@vantaloom/plugin-sdk/plugins/settings/api"
 import * as React from "react"
 
 import type { PendingJump } from "../agent-conversation-flow/pending-jump"
@@ -38,7 +39,13 @@ export function useFlowExpansion({
   reportAtBottom: () => void
 }) {
   const rowOpenStore = React.useState(createFlowRowOpenStore)[0]
-  rowOpenStore.rebind(scrollRestoreKey)
+  const [rows, writeRows] = useUiState({ namespace: "builtin.conversations.rows", backendOnly: true },
+    "choices", decodeChoices)
+  const saved = React.useMemo(() => new Map(rows.filter(row => row[0] === scrollRestoreKey)
+    .map(([, id, open]) => [id, open])), [rows, scrollRestoreKey])
+  const last = React.useRef<typeof saved | undefined>(undefined)
+  rowOpenStore.rebind(scrollRestoreKey, last.current !== saved ? saved : undefined)
+  last.current = saved
   React.useLayoutEffect(() => {
     rowOpenStore.flushRebind()
   })
@@ -160,9 +167,16 @@ export function useFlowExpansion({
   )
 
   React.useLayoutEffect(() => {
-    rowOpenStore.setToggleHandler(handleRowToggle)
+    rowOpenStore.setToggleHandler((id, next) => {
+      handleRowToggle(id)
+      if (scrollRestoreKey) writeRows(old => {
+        const kept = old.filter(row => row[0] !== scrollRestoreKey || row[1] !== id)
+        kept.push([scrollRestoreKey, id, next])
+        return kept.slice(-1024)
+      })
+    })
     return () => rowOpenStore.setToggleHandler(undefined)
-  }, [rowOpenStore, handleRowToggle])
+  }, [rowOpenStore, handleRowToggle, scrollRestoreKey, writeRows])
 
   React.useEffect(
     () => () => {
@@ -186,4 +200,9 @@ export function useFlowExpansion({
     releaseExpandAnchor,
     landOnEvent,
   }
+}
+
+function decodeChoices(raw: unknown): [string, string, boolean][] {
+  return Array.isArray(raw) ? raw.filter(item => Array.isArray(item) && typeof item[0] === "string" &&
+    typeof item[1] === "string" && typeof item[2] === "boolean") : []
 }

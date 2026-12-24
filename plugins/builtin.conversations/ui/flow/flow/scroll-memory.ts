@@ -1,3 +1,4 @@
+import { useUiStateHandle } from "@vantaloom/plugin-sdk/plugins/settings/api"
 import * as React from "react"
 
 import {
@@ -170,6 +171,9 @@ export function useFlowScrollMemory({
   measureContentTop: () => number
   bumpHeights: () => void
 }) {
+  const state = useUiStateHandle(READING)
+  const synced = React.useSyncExternalStore(state.subscribe, state.synced, state.synced)
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const restoreKeyRef = React.useRef<string | undefined>(undefined)
   const pendingRestoreRef = React.useRef<number | null>(null)
   const pendingAnchorRestoreRef = React.useRef<TopAnchor | null>(null)
@@ -212,12 +216,26 @@ export function useFlowScrollMemory({
           ? Object.fromEntries(measuredHeightsRef.current!)
           : previous?.heights,
       })
+      if (state.synced()) {
+        clearTimeout(timer.current)
+        const memory = SCROLL_MEMORY.get(key)!
+        const item = { key, top: memory.top, atBottom: memory.atBottom, anchor: memory.anchor }
+        const save = () => {
+          if (!state.synced()) return
+          void state.update("positions", value => [
+            ...positions(value).filter(old => old.key !== key), item,
+          ].slice(-SCROLL_MEMORY_LIMIT))
+        }
+        if (full) save()
+        else timer.current = setTimeout(save, 180)
+      }
       if (SCROLL_MEMORY.size > SCROLL_MEMORY_LIMIT) {
         const oldest = SCROLL_MEMORY.keys().next().value
         if (oldest !== undefined) SCROLL_MEMORY.delete(oldest)
       }
     },
     [
+      state,
       measureContentTop,
       measuredHeightsRef,
       shouldFollowBottomRef,
@@ -227,15 +245,21 @@ export function useFlowScrollMemory({
   )
 
   React.useLayoutEffect(() => {
+    if (!synced) {
+      clearTimeout(timer.current)
+      restoreKeyRef.current = undefined
+      return
+    }
     setScrollWindowKey(scrollRestoreKey)
     if (restoreKeyRef.current === scrollRestoreKey) {
       return
     }
     rememberScroll(true)
     restoreKeyRef.current = scrollRestoreKey
-    const remembered = scrollRestoreKey
-      ? SCROLL_MEMORY.get(scrollRestoreKey)
-      : undefined
+    const local = scrollRestoreKey ? SCROLL_MEMORY.get(scrollRestoreKey) : undefined
+    const loaded = positions(state.get("positions")).find(item => item.key === scrollRestoreKey)
+    const remembered = loaded ? { ...loaded, heights: local?.heights } : undefined
+    if (scrollRestoreKey && remembered) SCROLL_MEMORY.set(scrollRestoreKey, remembered)
     if (remembered && !remembered.atBottom) {
       pendingRestoreRef.current = remembered.top
       pendingAnchorRestoreRef.current = remembered.anchor ?? null
@@ -254,6 +278,8 @@ export function useFlowScrollMemory({
     }
     lastAtBottomRef.current = null
   }, [
+    state,
+    synced,
     bumpHeights,
     lastAtBottomRef,
     measuredHeightsRef,
@@ -262,7 +288,15 @@ export function useFlowScrollMemory({
     shouldFollowBottomRef,
   ])
 
-  React.useEffect(() => () => rememberScroll(true), [rememberScroll])
+  React.useLayoutEffect(() => {
+    const flush = () => rememberScroll(true)
+    window.addEventListener("pagehide", flush)
+    return () => {
+      clearTimeout(timer.current)
+      window.removeEventListener("pagehide", flush)
+      flush()
+    }
+  }, [rememberScroll])
 
   return {
     scrollWindowKey,
@@ -270,4 +304,11 @@ export function useFlowScrollMemory({
     pendingAnchorRestoreRef,
     rememberScroll,
   }
+}
+
+const READING = { namespace: "builtin.conversations.reading", backendOnly: true }
+function positions(value: unknown): Array<FlowScrollMemory & { key: string }> {
+  return Array.isArray(value) ? value.filter(item => typeof item?.key === "string" && Number.isFinite(item.top) &&
+    typeof item.atBottom === "boolean" && (!item.anchor || (typeof item.anchor.rowKey === "string" &&
+      Number.isFinite(item.anchor.delta) && Array.isArray(item.anchor.eventIds)))) : []
 }

@@ -34,6 +34,7 @@ export function apply(ctx: Context): void {
 
   ctx.tabs.registerKind({
     id: TASK_MODE_PLAN_TAB_KIND,
+    persistParams: [],
     title: () => t(NS, "tab.title"),
     keywords: t(NS, "tab.keywords"),
     description: () => t(NS, "tab.desc"),

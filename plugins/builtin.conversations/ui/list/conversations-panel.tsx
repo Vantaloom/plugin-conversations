@@ -1,3 +1,4 @@
+import { useExpansion } from "./use-expansion"
 // 「会话」内侧栏 = 旧版侧栏的「智能体」段（不属于任何工程的 agent 对话）。
 // 标题行：会话 + 图标按钮（新建自定义智能体 / 新建对话，来自插槽）+「…」视图菜单。
 // 列表：正在运行 → 置顶 → 最近（支持多层嵌套的文件夹树 + 散放对话）→ 另列的各栏（贡献列表 CONVERSATION_CATEGORIES，
@@ -107,7 +108,7 @@ export function ConversationsInnerPanel() {
   )
   const viewConfig = useOriginFilter(CONVERSATION_VIEW, appliedTags)
   const rowAppearance = pickRowAppearance(view.appearance)
-  const [openFolders, setOpenFolders] = React.useState<ReadonlySet<string>>(() => new Set())
+  const [openFolders, setOpenFolders] = useExpansion("folders")
 
   const toggleFolder = React.useCallback((id: string) => {
     setOpenFolders((prev) => {

@@ -1,3 +1,4 @@
+import { useExpansion } from "./use-expansion"
 // 「工程」内侧栏（L58）：
 //   标题行：工程 + 插件给的按钮（builtin.projects：新建工程）+「…」视图菜单（排序 / 筛选 / 分组 / 属性可见性，存在后端界面状态）；
 //   分组：正在运行（有会话在跑的工程）→ 置顶 → 最近（可再按所在机器分）；
@@ -71,9 +72,7 @@ export function ProjectsInnerPanel() {
   const projectList = useProjectList()
   const projectsService = useProjectsService()
   const shell = useShellState()
-  const [openIds, setOpenIds] = React.useState<ReadonlySet<string>>(
-    () => new Set()
-  )
+  const [openIds, setOpenIds] = useExpansion("projects")
   const [view, setView] = useSavedView(PROJECT_VIEW)
   const viewConfig = useOriginFilter(PROJECT_VIEW)
   const machines = useMachines()
@@ -128,8 +127,11 @@ export function ProjectsInnerPanel() {
     () => (activeConversationId ? records.find((r) => r.id === activeConversationId)?.projectId : undefined),
     [activeConversationId, records]
   )
+  const previousProject = React.useRef<string | undefined>(undefined)
   React.useEffect(() => {
-    if (!activeProjectId) return
+    const previous = previousProject.current
+    previousProject.current = activeProjectId
+    if (!activeProjectId || previous === undefined) return
     setOpenIds((prev) => (prev.has(activeProjectId) ? prev : new Set(prev).add(activeProjectId)))
   }, [activeProjectId])
 

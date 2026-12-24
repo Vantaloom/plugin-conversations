@@ -3,7 +3,7 @@
   "kind": "suite",
   "name": "对话",
   "version": "3.3.4",
-  "api": "1.1",
+  "api": "1.2",
   "publisher": "Vantaloom",
   "official": true,
   "category": "chat",

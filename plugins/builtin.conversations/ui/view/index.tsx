@@ -122,6 +122,7 @@ export function apply(ctx: Context): void {
   // 多标签页中的「会话流」标签类型（从侧边栏长按拖拽会话到右侧标签页区时打开）
   ctx.tabs.registerKind({
     id: CONVERSATION_TAB_KIND,
+    persistParams: ["conversationId", "readOnly"],
     title: () => t(NS, "section.conversation"),
     icon: <MessageSquareIcon />,
     launcher: false,
