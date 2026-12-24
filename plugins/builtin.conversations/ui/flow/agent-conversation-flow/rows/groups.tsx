@@ -87,7 +87,7 @@ function RoundGroupLine({
     everOpenedRef.current = true
   }
   const children = event.groupedEvents ?? []
-  const needsLazyLoad = Boolean(event.lazyRoundId && children.length === 0)
+  const needsLazyLoad = Boolean(event.lazyRoundId && (event.lazyPending ?? event.groupedEvents === undefined))
   React.useEffect(() => {
     if (open && needsLazyLoad && event.lazyRoundId) {
       requestLazyRound?.(event.lazyRoundId)
@@ -249,9 +249,7 @@ function RoundGroupLine({
               ) : null}
               <FlowNestedContext.Provider value="round">
               <ToolResultVisibilityContext.Provider value={parentVisible && open}>
-              {event.lazyLoading || needsLazyLoad ? (
-                <PanelLoadingState compact delayMs={30} label={_t("phase.working")} />
-              ) : (
+              {children.length > 0 && (
               <ChunkedRows items={indexed(children)} rowEstimate={GROUP_LINE_PX} render={({ child, index }) => (
                 // 见 ToolCallGroupLine 里同样的透明壳说明。
                 <div
@@ -271,6 +269,9 @@ function RoundGroupLine({
                 />
                 </div>
               )} />
+              )}
+              {(event.lazyLoading || needsLazyLoad) && (
+                <PanelLoadingState compact delayMs={30} label={_t("phase.working")} />
               )}
               </ToolResultVisibilityContext.Provider>
               </FlowNestedContext.Provider>

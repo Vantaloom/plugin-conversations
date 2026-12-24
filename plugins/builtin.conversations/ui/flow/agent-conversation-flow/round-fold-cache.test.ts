@@ -63,6 +63,36 @@ test("懒加载进来的历史轮子事件走传入的显示管线（审批、�
   )
 })
 
+test("来信唤醒的历史轮只用一个过程组，来信不阻止首次加载，空结果也能结束加载", () => {
+  const mail: Ev = { id: "m", kind: "system-note", title: "来信", noteKind: "mail", wakeAnchor: true }
+  const skeleton: Ev = { id: "roundgroup-m", kind: "roundgroup", title: "", lazyRoundId: "m", durationMs: 40000 }
+  const reply: Ev = { id: "a", kind: "assistant", title: "完成" }
+  const progress: Ev = { id: "p", kind: "assistant", title: "进度" }
+  const prepareLoaded = (list: readonly Ev[]) => list.filter((event) => event.kind !== "approval")
+  const fold = (patch: Partial<Ev>) => {
+    const out = buildRoundGroups([mail, { ...skeleton, ...patch }, reply], new Set(["a"]), undefined, { prepareLoaded })
+    assert.deepEqual(out.map((event) => event.id), ["roundgroup-m", "a"])
+    const group = out[0]!
+    assert.equal(group.roundOwner, mail.id)
+    assert.equal(group.lazyRoundId, mail.id)
+    assert.equal(group.durationMs, 40000)
+    assert.ok(group.title)
+    assert.equal(group.groupedEvents?.[0], mail)
+    return group
+  }
+  for (const lazyLoading of [false, true]) {
+    const pending = fold({ lazyLoading })
+    assert.equal(pending.lazyPending, true)
+    assert.deepEqual(pending.groupedEvents, [mail])
+  }
+  const loaded = fold({ groupedEvents: [{ id: "ap", kind: "approval", title: "审批" }, progress] })
+  assert.equal(loaded.lazyPending, false)
+  assert.deepEqual(loaded.groupedEvents, [mail, progress])
+  const empty = fold({ groupedEvents: [] })
+  assert.equal(empty.lazyPending, false)
+  assert.deepEqual(empty.groupedEvents, [mail])
+})
+
 test("最终回复的位置变了（新的一轮开始、上一轮收尾）也重折", () => {
   const events = [...round(7)]
   const before = buildRoundGroups(events, new Set())

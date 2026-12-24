@@ -373,26 +373,27 @@ export function buildRoundGroups(
       let chunk = 0
       let foldRun: AgentConversationFlowEvent[] = []
       const flushFold = () => {
-        if (
-          foldRun.length === 1 &&
-          foldRun[0]!.kind === "roundgroup" &&
-          foldRun[0]!.lazyRoundId
-        ) {
-          const skel = foldRun[0]!
+        // 历史切片每轮只有一个过程占位。来信唤醒时它前面还有来信，
+        // 直接在原位放入加载的过程，避免创建两个同 ID 的嵌套组。
+        const skel = foldRun.find((event) => event.kind === "roundgroup" && event.lazyRoundId)
+        if (skel) {
           const gid =
             chunk === 0
               ? `roundgroup-${current.id}`
               : `roundgroup-${current.id}-${chunk}`
-          const loadedChildren = skel.groupedEvents?.length
+          const loadedChildren = skel.groupedEvents
             ? buildDisplayEvents(prepareLoaded(skel.groupedEvents), { foldOf: options?.foldOf })
-            : undefined
+            : []
           const dur = formatRoundDuration(skel.durationMs ?? 0)
           out.push({
             ...skel,
             id: gid,
             roundOwner: current.id,
             title: skel.title || roundPillTitle(dur, skel.realTokens ?? realTokens),
-            groupedEvents: loadedChildren,
+            lazyPending: skel.groupedEvents === undefined,
+            groupedEvents: foldRun.length === 1
+              ? loadedChildren
+              : foldRun.flatMap((event) => event === skel ? loadedChildren : [event]),
           })
           chunk += 1
           foldRun = []

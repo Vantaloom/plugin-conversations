@@ -203,6 +203,8 @@ export type AgentConversationFlowEvent = {
   diagnostics?: AgentConversationFlowToolDiagnostics
   groupedEvents?: AgentConversationFlowEvent[]
   lazyRoundId?: string
+  /** 历史过程尚未返回。唤醒来信等已知行可以先显示。 */
+  lazyPending?: boolean
   lazyLoading?: boolean
   realTokens?: number
   rowKey?: string
