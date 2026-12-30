@@ -79,6 +79,9 @@ export function useConversationLaunchAudit(conversationId: string) {
         return preserveNative ? _t("params.valNativePreserved") : _t("params.valNativeStripped")
       },
       formatDirectUrl: (url: string) => url || _t("params.valEmptyUrl"),
+      formatDirectOptions: (options: NonNullable<ConversationLaunchSnapshot["directOptions"]>) =>
+        Object.entries(options).map(([name, value]) => `${name}=${value}`).join(", ") ||
+        _t("params.valDefaultOptions"),
       formatModelScope: ({
         activeModel,
         poolKey,
@@ -129,6 +132,7 @@ export function useConversationLaunchAudit(conversationId: string) {
         proxyId: audit.effectiveProxyId,
         preserveNativeToolsInGateway: audit.effectivePreserveNative,
         directBaseUrl: "",
+        directOptions: audit.effectiveDirectOptions,
         ...(createdMode ? { permissionModeId: createdMode } : {}),
         ...overridesPatch,
       }
@@ -149,6 +153,7 @@ export function useConversationLaunchAudit(conversationId: string) {
     const latestName = (ov?.displayName || rt?.name || audit.sourceDisplayName).trim()
     const json = buildSnapshotFromCurrentAudit({
       sourceDisplayName: latestName,
+      directOptions: audit.latestDirectOptions ?? audit.effectiveDirectOptions,
       executablePath: (ov?.executablePath ?? "").trim(),
       resolvedBinaryPath: rt?.resolvedExecutable?.trim() || undefined,
       launchAlias: (ov?.launchAlias ?? rt?.activeLaunchAlias ?? "").trim(),

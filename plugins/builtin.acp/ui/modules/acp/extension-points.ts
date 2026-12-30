@@ -6,6 +6,7 @@
 //   · 停用某个智能体前端插件时，该条目随 Cordis 作用域自动撤下，acp 主体无需任何写死的厂商表或分支。
 
 import type * as React from "react"
+import type { AcpRuntimeOverride, ConversationLaunchSnapshot } from "./contract"
 
 import type { ModelIconComponent } from "@vantaloom/plugin-sdk/plugins/model-gateway/model-icon"
 
@@ -52,6 +53,15 @@ export interface AcpAgentKindEntry {
   supportsHostAutoMode?: boolean
   /** 专属直连的默认协议，由适配器声明。 */
   directProtocol?: "anthropic-messages" | "openai-responses" | "openai-chat"
+  /** 直连档的附加设置。只固化公开选项，启动时经 VTL_ACP_DIRECT_OPTIONS 交给适配器。 */
+  directSettings?: {
+    Editor: React.ComponentType<{
+      profile: AcpRuntimeOverride
+      savePatch: (patch: AcpRuntimeOverride) => Promise<boolean>
+    }>
+    /** 只返回可公开的参数。空对象代表显式使用默认值，未配置此协议时返回 undefined。 */
+    snapshot: (profile: AcpRuntimeOverride) => ConversationLaunchSnapshot["directOptions"]
+  }
   /**「配置可用模型」弹窗中的子代理模型配置能力（E6 D）。 */
   subagentModels?: AcpSubagentModelCapability
   /**

@@ -98,6 +98,8 @@ function EffectiveParamsView({
         return _t("params.rowNativeTools")
       case "directBaseUrl":
         return _t("params.rowDirectUrl")
+      case "directOptions":
+        return _t("params.rowDirectOptions")
       case "modelScope":
         return _t("params.rowModelScope")
     }
@@ -180,6 +182,9 @@ function EffectiveParamsView({
     }
   }
 
+  const canFreeze = !audit.hasFrozenSnapshot || audit.rows.some(
+    (row) => row.id === "directOptions" && row.drift === "live_follows"
+  )
   const hasUnsavedOverrideChanges =
     aliasDraft.trim() !== audit.effectiveAlias ||
     execDraft.trim() !== audit.effectiveExecutablePath ||
@@ -203,7 +208,7 @@ function EffectiveParamsView({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          {!audit.hasFrozenSnapshot && audit.sourceKind !== "builtin_vantaloom" ? (
+          {canFreeze && audit.sourceKind !== "builtin_vantaloom" ? (
             <Button type="button" variant="outline" size="xs" onClick={onFreezeCurrent}>
               <LockIcon className="size-3.5" />
               {_t("acp.freezeNowBtn")}

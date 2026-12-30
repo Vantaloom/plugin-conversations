@@ -142,6 +142,7 @@ export function buildConversationLaunchSnapshot(
     proxyId: (ov?.proxyId ?? rt?.proxyId ?? "").trim(),
     preserveNativeToolsInGateway: preserveNative,
     directBaseUrl: "", // Legacy snapshot field. Direct credentials belong to the agent.
+    directOptions: trackMode === "direct" && ov ? matchedKind?.directSettings?.snapshot(ov) : undefined,
     permissionModeId: NEW_CONVERSATION_PERMISSION_MODE,
   }
 }

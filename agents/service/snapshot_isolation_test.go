@@ -278,7 +278,7 @@ func TestDirectConnectionFollowsExactAgentAcrossTurns(t *testing.T) {
 	host, adapter, _ := snapshotTestHost(t)
 	ctx := agentTestContext(t)
 	const rt = "claude-code--direct"
-	const snapshot = `{"version":1,"runtimeId":"claude-code--direct","baseRuntimeId":"claude-code","trackMode":"direct","directBaseUrl":"https://old.invalid","launchAlias":"old-alias","executablePath":"pinned"}`
+	snapshot := `{"version":1,"runtimeId":"claude-code--direct","baseRuntimeId":"claude-code","trackMode":"direct","directBaseUrl":"https://old.invalid","launchAlias":"old-alias","executablePath":"pinned"}`
 	const track = acphostv1.AgentTrackMode_AGENT_TRACK_MODE_DIRECT_ENDPOINT
 	save := func(url, key, header string) {
 		t.Helper()
@@ -325,15 +325,39 @@ func TestDirectConnectionFollowsExactAgentAcrossTurns(t *testing.T) {
 	check("header", 3, a, "key2", "two")
 	save(b, "", "two")
 	check("url", 4, b, "key2", "two")
-	sess, err := host.sessionForCompaction("direct")
+	launch := &acphostv1.StartTurnRequest{ConversationId: "direct", RuntimeId: rt, LaunchConfigJson: snapshot}
+	sess, err := host.sessionForCompaction(launch)
 	if err != nil || sess == nil {
 		t.Fatal("unchanged relay should be reused")
 	}
 	save(b, "key3", "two")
-	if next, err := host.sessionForCompaction("direct"); err != nil || next != nil {
+	if next, err := host.sessionForCompaction(launch); err != nil || next != nil {
 		t.Fatal("compaction must retire a stale relay")
 	}
 	check("cold", 5, b, "key3", "two")
+	// A manual sync must take effect even if the next operation is compaction.
+	snap, _ := parseConversationLaunchSnapshot(snapshot)
+	snap.DirectOptions = json.RawMessage(`{}`)
+	raw, _ := json.Marshal(snap)
+	snapshot = string(raw)
+	launch.LaunchConfigJson = snapshot
+	if next, err := host.sessionForCompaction(launch); err != nil || next != nil {
+		t.Fatal("compaction reused the pre-sync process")
+	}
+	check("sync", 6, b, "key3", "two")
+	check("reuse-sync", 6, b, "key3", "two")
+	snap.DirectOptions = json.RawMessage(`{"goals":true}`)
+	raw, _ = json.Marshal(snap)
+	snapshot = string(raw)
+	check("sync-turn", 7, b, "key3", "two")
+	if got := adapter.launches[6].GetUserOverride().GetExtraEnv()["VTL_ACP_DIRECT_OPTIONS"]; got != `{"goals":true}` {
+		t.Fatal("adapter did not receive synced options")
+	}
+	save(b, "key4", "two")
+	launch.LaunchConfigJson = ""
+	if next, err := host.sessionForCompaction(launch); err != nil || next != nil || launch.LaunchConfigJson != snapshot {
+		t.Fatal("compaction must carry the frozen snapshot across credential changes")
+	}
 	save("", "", "two")
 	if err := turn("cleared"); err == nil || !strings.Contains(err.Error(), "专属直连地址") {
 		t.Fatalf("cleared URL should fail before contacting the old site: %v", err)

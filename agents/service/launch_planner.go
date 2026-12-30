@@ -112,6 +112,14 @@ func (h *Handler) prepareLaunchPlan(
 			return nil, nil, activeAlias, baseRtID, fmt.Errorf("decrypt direct API key for %q: %w", rtID, decErr)
 		}
 		directHeaders = maps.Clone(ovPersisted.DirectHeaders)
+		// Only this public adapter field may come from a snapshot. The override
+		// passed to the adapter owns a copy of the profile's environment.
+		if options := frozenDirectOptions(rtID, req.GetLaunchConfigJson()); options != "" {
+			if ovProto.ExtraEnv == nil {
+				ovProto.ExtraEnv = make(map[string]string)
+			}
+			ovProto.ExtraEnv["VTL_ACP_DIRECT_OPTIONS"] = options
+		}
 		activeAlias = ""
 	default:
 		if gwURL == "" && strings.TrimSpace(h.env.KernelURL) != "" {
