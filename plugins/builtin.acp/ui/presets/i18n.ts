@@ -3,6 +3,7 @@ export const NS = "agent-presets"
 export const MESSAGES = {
   zh: {
     "action.new": "新建自定义智能体",
+    "machine.unavailable": "目标机器已断开或未授权，无法在此创建智能体。",
     "author.official": "官方",
     "search.placeholder": "搜索预设",
     "filter.label": "按类别筛选",
@@ -27,6 +28,7 @@ export const MESSAGES = {
   },
   en: {
     "action.new": "New custom agent",
+    "machine.unavailable": "Cannot create an agent on this machine. It is disconnected or access is denied.",
     "author.official": "Official",
     "search.placeholder": "Search presets",
     "filter.label": "Filter by category",

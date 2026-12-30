@@ -95,9 +95,9 @@ export function pickAndOpenNewConversation(ctx: Context, target: NewConversation
   )
 }
 
-/** 缝 newConversationMenu 的默认实现：能连别的机器时先选机器（离线的灰着），二级菜单是它的运行时；否则直接列本机的。 */
+/** 仅为可访问的机器挂载运行时菜单。 */
 export function DefaultNewConversationMenu({ pick, runtimeItemMenu }: NewConversationMenuProps) {
-  const machines = useMachines()
+  const machines = useMachines().filter((machine) => machine.isSelf || machine.online)
   const multiMachine = useMachineConnectPage() !== undefined
   const { Sub, SubTrigger, SubContent } = useNewConversationMenuPrimitives()
   if (!multiMachine) {
@@ -105,7 +105,7 @@ export function DefaultNewConversationMenu({ pick, runtimeItemMenu }: NewConvers
   }
   return machines.map((machine) => (
     <Sub key={machine.id}>
-      <SubTrigger disabled={!machine.online}>
+      <SubTrigger>
         <MachineMenuLabel machine={machine} />
       </SubTrigger>
       <SubContent className={MENU_CONTENT_CLASS}>

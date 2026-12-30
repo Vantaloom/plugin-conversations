@@ -42,6 +42,8 @@ export interface SidebarConversation {
   children?: SidebarConversation[]
   /** 下面某个子会话（任意深度）在跑且在等用户回应：父会话行也标出来。 */
   childNeedsInput?: boolean
+  /** 仅用于侧栏分组，不改变会话自身的运行状态。 */
+  childRunning?: boolean
 }
 
 /** 会话在跑、且在等用户回应（审批 / 提问 / 计划确认）。停下的会话残留的旗标不算。 */

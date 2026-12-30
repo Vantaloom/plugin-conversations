@@ -1,4 +1,5 @@
 import * as React from "react"
+import { FileMenuActions } from "../../flow/agent-conversation-flow/file-menu-actions"
 import { CopyIcon, FileCodeIcon, FileDiffIcon } from "lucide-react"
 
 import {
@@ -150,6 +151,7 @@ function PlainChangeFileRow({
     <ContextMenu>
       <ContextMenuTrigger asChild>{rowContent}</ContextMenuTrigger>
       <ContextMenuContent menuTarget={{ kind: "conversations.change", id: event.id }} className="min-w-44">
+        <FileMenuActions path={copyPath} machineId={file.machineId} />
         {canOpenFile ? (
           <ContextMenuItem onSelect={openFile}>
             <FileCodeIcon />
