@@ -88,7 +88,7 @@ export function TitleEditor({ conversationId, title, open, onOpenChange }: Conve
           </label>
         </PopoverContent>
       </Popover>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "conversations.title", id: conversationId }} className="min-w-44">
         <ContextMenuItem onSelect={() => onOpenChange(true)}>
           <PencilIcon />
           {_t("action.rename")}<ContextMenuShortcut>Ctrl+Alt+R</ContextMenuShortcut>

@@ -116,7 +116,7 @@ export function MarkdownCodeBlock({ code, lang }: { code: string; lang: string }
           </pre>
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "conversations.code" }} className="min-w-44">
         <SelectionContextItems />
         <ContextMenuItem onSelect={() => copy(code)}>
           <CopyIcon />
@@ -250,7 +250,7 @@ export function MarkdownTable({
       </div>
     </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "conversations.table" }} className="min-w-44">
         <SelectionContextItems />
         <ContextMenuItem onSelect={() => copy(tableMarkdown(block))}>
           <CopyIcon />

@@ -350,7 +350,7 @@ export function AssistantEventRow({
           )}
         </article>
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "conversations.reply", id: event.id }} className="min-w-44">
         <SelectionContextItems />
         <ContextMenuItem
           disabled={!replyText?.trim()}

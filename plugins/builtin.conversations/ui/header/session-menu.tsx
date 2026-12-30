@@ -248,7 +248,7 @@ export function SessionContextMenuContent({ context }: { context: SessionActionC
   )
 
   return (
-    <ContextMenuContent className="min-w-48">
+    <ContextMenuContent menuTarget={{ kind: "conversations.session", id: context.snapshot.record.id }} className="min-w-48">
       {sections.map((entry) => {
         const items = inSection(entry)
         if (items.length === 0) return null

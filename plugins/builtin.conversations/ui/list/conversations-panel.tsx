@@ -303,7 +303,7 @@ export function ConversationsInnerPanel() {
             )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent className={MENU_CONTENT_CLASS}>
+        <ContextMenuContent menuTarget={{ kind: "sidebar.conversations" }} className={MENU_CONTENT_CLASS}>
           <NewConversationContextSubMenu
             icon={<SquarePenIcon />}
             label={_t("action.newConversation")}

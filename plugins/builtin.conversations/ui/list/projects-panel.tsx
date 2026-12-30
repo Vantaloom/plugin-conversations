@@ -257,7 +257,7 @@ export function ProjectsInnerPanel() {
             )}
           </div>
         </ContextMenuTrigger>
-        <ContextMenuContent className={MENU_CONTENT_CLASS}>
+        <ContextMenuContent menuTarget={{ kind: "sidebar.projects" }} className={MENU_CONTENT_CLASS}>
           <Slot<ProjectsPanelMenuContext> id={CONVERSATION_LIST_SLOTS.projectsPanelMenu} context={PANEL_MENU_PARTS} />
           {projectsService ? <ContextMenuSeparator /> : null}
           <ContextMenuItem

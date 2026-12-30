@@ -323,7 +323,7 @@ export function UserEventRow({
           </div>
         </article>
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "conversations.prompt", id: event.id }} className="min-w-44">
         <SelectionContextItems />
         <ContextMenuItem onSelect={() => void copyPrompt()}>
           <CopyIcon />

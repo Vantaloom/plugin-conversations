@@ -135,7 +135,7 @@ export const TraceRowView = React.memo(function TraceRowView({
           {row.approval ? <ApprovalRow row={row} /> : null}
         </div>
       </ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "conversations.trace", id: row.id }} className="min-w-44">
         <ContextMenuItem onSelect={() => onSelect(row.id)}>
           <Icon />
           {_t("action.viewDetails")}
