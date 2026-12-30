@@ -13,7 +13,9 @@ import {
 } from "../launch-snapshot"
 
 /** 适配器目录里核查要用的部分（基础智能体 id → 插件 id、默认名字）。 */
-export type AuditAdapterCatalog = ReadonlyArray<Pick<AcpAgentKindEntry, "runtimeId" | "pluginId" | "defaultName" | "isBuiltinEngine">>
+export type AuditAdapterCatalog = ReadonlyArray<Pick<AcpAgentKindEntry,
+  "runtimeId" | "pluginId" | "defaultName" | "isBuiltinEngine" | "directSettings"
+>>
 
 export type ParameterProvenanceKind =
   | "frozen_derived"
@@ -42,6 +44,7 @@ export interface AuditedParameterRow {
     | "proxyId"
     | "nativeTools"
     | "directBaseUrl"
+    | "directOptions"
     | "modelScope"
   effectiveValue: string
   latestValue?: string
@@ -49,6 +52,8 @@ export interface AuditedParameterRow {
   provenance: ParameterProvenanceKind
   drift: ParameterDriftKind
 }
+
+type DirectOptions = NonNullable<ConversationLaunchSnapshot["directOptions"]>
 
 export interface ConversationParameterAuditResult {
   runtimeId: string
@@ -71,6 +76,8 @@ export interface ConversationParameterAuditResult {
   /** 智能体关不掉原生工具（适配器声明）：永远保留原生，会话设置里没有这个开关。 */
   nativeToolsLocked: boolean
   effectiveDirectBaseUrl: string
+  effectiveDirectOptions?: DirectOptions
+  latestDirectOptions?: DirectOptions
   rows: readonly AuditedParameterRow[]
   frozenCount: number
   liveCount: number
@@ -84,11 +91,17 @@ export interface AuditFormatters {
   formatProxy(proxyId: string): string
   formatNativePolicy(track: AcpTrackMode, preserveNative: boolean): string
   formatDirectUrl(url: string): string
+  formatDirectOptions(options: DirectOptions): string
   formatModelScope(params: {
     activeModel?: string
     poolKey: string
     allowedCount: number
   }): string
+}
+
+function sameDirectOptions(current: DirectOptions, latest: DirectOptions): boolean {
+  if (Object.keys(current).length !== Object.keys(latest).length) return false
+  return Object.entries(current).every(([key, value]) => latest[key] === value)
 }
 
 function normalizeProxyKey(raw: string | undefined): string {
@@ -170,6 +183,11 @@ export function auditConversationParameters(params: {
     : (ov?.preserveNativeToolsInGateway ?? rt?.preserveNativeToolsInGateway ?? true)
   // A cleared URL on the profile takes precedence over a cached runtime descriptor.
   const effectiveDirectBaseUrl = isBuiltin ? "" : ((ov ? ov.directBaseUrl : rt?.directBaseUrl) ?? "").trim()
+  const latestDirectOptions = effectiveTrack === "direct" && ov
+    ? catalogMeta?.directSettings?.snapshot(ov)
+    : undefined
+  const pinnedOptions = snap?.runtimeId === rtId ? snap.directOptions : undefined
+  const effectiveDirectOptions = pinnedOptions ?? latestDirectOptions
 
   const hasFrozenSnapshot = Boolean(snap)
   const effectiveAlias = isBuiltin ? "" : hasFrozenSnapshot ? snap!.launchAlias : latestAlias
@@ -318,6 +336,21 @@ export function auditConversationParameters(params: {
         drift: latestProfileExists ? "match" : "profile_deleted",
       })
     }
+    if (effectiveTrack === "direct" && effectiveDirectOptions) {
+      // 老快照没有记录这项，用「立即固化」保存当前值，不能凭空报出差异。
+      let drift: ParameterDriftKind = "not_applicable"
+      if (!latestProfileExists) drift = "profile_deleted"
+      else if (!pinnedOptions) drift = "live_follows"
+      else if (latestDirectOptions) drift = makeParamDrift(sameDirectOptions(pinnedOptions, latestDirectOptions))
+      rows.push({
+        id: "directOptions",
+        effectiveValue: formatters.formatDirectOptions(effectiveDirectOptions),
+        latestValue: latestDirectOptions && formatters.formatDirectOptions(latestDirectOptions),
+        sourceName: latestDisplayName,
+        provenance: pinnedOptions ? makeParamProvenance() : isDerived ? "live_derived" : "live_global",
+        drift,
+      })
+    }
   }
 
   // 8. Model Scope & Active Model
@@ -381,6 +414,8 @@ export function auditConversationParameters(params: {
     effectivePreserveNative,
     nativeToolsLocked,
     effectiveDirectBaseUrl,
+    effectiveDirectOptions,
+    latestDirectOptions,
     rows,
     frozenCount,
     liveCount,

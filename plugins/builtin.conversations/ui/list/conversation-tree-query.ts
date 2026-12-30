@@ -70,15 +70,22 @@ export function buildSidebarTree(
   const categories = resolveCategories(records, categoryOf)
   const byId = new Map<string, SidebarConversation & { children?: SidebarConversation[] }>()
   const rawParentById = new Map<string, string>()
-  // 子会话（子代理）只在进行中 / 等待中时挂在父会话下面；一结束就离开侧栏（从父会话里那一行还能打开）。
-  const visible = records.filter(
-    (r) => !r.parentConversationId || r.subagentStatus === "running" || r.subagentStatus === "waiting"
-  )
-  for (const r of visible) {
-    if (!inTreeScope(r, scope)) continue
-    if (r.parentConversationId) {
-      rawParentById.set(r.id, r.parentConversationId)
+  const scoped = records.filter((r) => inTreeScope(r, scope))
+  for (const r of scoped) {
+    if (r.parentConversationId) rawParentById.set(r.id, r.parentConversationId)
+  }
+  // 运行或等待中的子代理保留整条父链，哪怕中间的代理已经结束。
+  const visibleIds = new Set<string>()
+  for (const r of scoped) {
+    if (r.parentConversationId && r.subagentStatus !== "running" && r.subagentStatus !== "waiting") continue
+    let id: string | undefined = r.id
+    while (id && !visibleIds.has(id)) {
+      visibleIds.add(id)
+      id = rawParentById.get(id)
     }
+  }
+  const visible = scoped.filter((r) => visibleIds.has(r.id))
+  for (const r of visible) {
     const refMs = r.updatedAt ?? r.createdAt ?? now
     const minutesAgo = Math.max(0, Math.floor((now - refMs) / 60_000))
     byId.set(r.id, {
@@ -109,7 +116,6 @@ export function buildSidebarTree(
   }
   const roots: SidebarConversation[] = []
   for (const r of visible) {
-    if (!inTreeScope(r, scope)) continue
     const node = byId.get(r.id)
     if (!node) continue
     const rawParent = r.parentConversationId
@@ -140,18 +146,20 @@ export function buildSidebarTree(
       roots.push(node)
     }
   }
-  for (const root of roots) markChildNeedsInput(root)
+  for (const root of roots) markChildActivity(root)
   return roots
 }
 
-/** 子会话（任意深度）在等用户 → 一路往上给父会话标 childNeedsInput。返回这棵子树里有没有在等的。 */
-function markChildNeedsInput(node: SidebarConversation): boolean {
-  let below = false
+function runningInTree(node: SidebarConversation): boolean {
+  return Boolean(node.running || node.childRunning)
+}
+
+function markChildActivity(node: SidebarConversation): void {
   for (const child of node.children ?? []) {
-    if (markChildNeedsInput(child)) below = true
+    markChildActivity(child)
+    if (runningInTree(child)) node.childRunning = true
+    if (conversationNeedsInput(child) || child.childNeedsInput) node.childNeedsInput = true
   }
-  if (below) node.childNeedsInput = true
-  return below || conversationNeedsInput(node)
 }
 
 export function hasUnreadConversations(
@@ -190,12 +198,12 @@ export const FILTER_TESTS: Record<
   type: (c, v) => (v === "agent" ? Boolean(c.preset) : !c.preset),
   status: (c, v) =>
     v === "running"
-      ? Boolean(c.running && !c.pendingApproval)
+      ? runningInTree(c) && !c.pendingApproval
       : v === "approval"
         ? Boolean(c.pendingApproval)
         : v === "unread"
           ? Boolean(c.unread)
-          : !c.running && !c.pendingApproval,
+          : !runningInTree(c) && !c.pendingApproval,
   tags: (c, v) => Boolean(c.tags?.includes(v)),
   automation: (c, v) => (v === "auto" ? Boolean(c.automation) : !c.automation),
   pr: (c, v) => (v === "none" ? !c.pr : c.pr === v),
@@ -274,7 +282,7 @@ function conversationBucketOf(
     const folder = c.folderId && validFolderIds.has(c.folderId) ? c.folderId : ""
     return `category:${c.category}:${folder}`
   }
-  if (c.running) return "running"
+  if (runningInTree(c)) return "running"
   if (c.pinned) return "pinned"
   if (c.folderId && validFolderIds.has(c.folderId)) return `folder:${c.folderId}`
   return "loose"
@@ -447,9 +455,9 @@ export function partitionSidebarConversations(params: {
   const knownCategories = new Set(categories.map((c) => c.id))
   const inCategory = (c: SidebarConversation) => Boolean(c.category && knownCategories.has(c.category))
   const normalVisible = unarchivedVisible.filter((c) => !inCategory(c))
-  const running = normalVisible.filter((c) => c.running)
-  const pinned = normalVisible.filter((c) => c.pinned && !c.running)
-  const rest = normalVisible.filter((c) => !c.running && !c.pinned)
+  const running = normalVisible.filter(runningInTree)
+  const pinned = normalVisible.filter((c) => c.pinned && !runningInTree(c))
+  const rest = normalVisible.filter((c) => !runningInTree(c) && !c.pinned)
   const loose = rest.filter((c) => !c.folderId || !validFolderIds.has(c.folderId))
   const placement = placeFolders(
     unarchivedRoots.map((c) => (inCategory(c) ? c : { ...c, category: undefined })),

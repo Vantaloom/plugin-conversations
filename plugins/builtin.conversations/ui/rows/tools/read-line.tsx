@@ -1,4 +1,5 @@
 import * as React from "react"
+import { FileMenuActions } from "../../flow/agent-conversation-flow/file-menu-actions"
 import { CopyIcon, PanelRightIcon } from "lucide-react"
 
 import {
@@ -77,6 +78,7 @@ function FileLinks({
                   </ContextMenuTrigger>
                 </Hint>
                 <ContextMenuContent menuTarget={{ kind: "conversations.read", id: file.path }} className="min-w-44">
+                  <FileMenuActions path={file.path || raw} machineId={file.machineId} />
                   <ContextMenuItem onSelect={() => onOpen(file)}>
                     <PanelRightIcon />
                     {_t("action.openSide")}</ContextMenuItem>

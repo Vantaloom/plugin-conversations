@@ -92,7 +92,7 @@ test("archive separation keeps archived children out of active parent and promot
   )
 })
 
-test("running/pinned/folder/filter mismatches promote matching descendants instead of hiding them", () => {
+test("running children keep the parent in running while filters still promote matching descendants", () => {
   const now = Date.now()
   const records: ConversationRecord[] = [
     { id: "p-idle", title: "Idle Parent", running: false, tags: ["base"], updatedAt: now - 60_000 },
@@ -122,16 +122,16 @@ test("running/pinned/folder/filter mismatches promote matching descendants inste
   ]
   const items = buildSidebarTree(records)
 
-  // Unfiltered: running child appears in running, pinned child in pinned, idle tagged child stays under p-idle
   const unfiltered = partitionSidebarConversations({
     items,
     folders: [],
     view: makeView({ revealChildren: true }),
   })
-  assert.deepEqual(unfiltered.running.map((c) => c.id), ["c-run"])
+  assert.deepEqual(unfiltered.running.map((c) => c.id), ["p-idle"])
+  assert.equal(unfiltered.running[0]?.running, false)
+  assert.deepEqual(unfiltered.running[0]?.children?.map((c) => c.id), ["c-run"])
   assert.deepEqual(unfiltered.pinned.map((c) => c.id), ["c-pin"])
-  assert.deepEqual(unfiltered.loose.map((c) => c.id), ["p-idle"])
-  assert.deepEqual(unfiltered.loose[0]?.children?.map((c) => c.id), ["c-tagged"])
+  assert.deepEqual(unfiltered.loose.map((c) => c.id), ["c-tagged"])
 
   // Filtered by tag "urgent": p-idle fails filter, c-tagged is promoted to loose
   const tagFiltered = partitionSidebarConversations({
@@ -140,6 +140,24 @@ test("running/pinned/folder/filter mismatches promote matching descendants inste
     view: makeView({ revealChildren: true, filters: { tags: ["urgent"] } }),
   })
   assert.deepEqual(tagFiltered.loose.map((c) => c.id), ["c-tagged"])
+})
+
+test("a pinned root follows its running grandchild and returns to pinned on completion", () => {
+  const records: ConversationRecord[] = [
+    { id: "p", title: "Parent", pinned: true },
+    { id: "mid", title: "Child", parentConversationId: "p", subagentStatus: "stopped" },
+    { id: "leaf", title: "Leaf", parentConversationId: "mid", subagentStatus: "running", running: true },
+  ]
+  const active = partitionSidebarConversations({
+    items: buildSidebarTree(records), folders: [], view: makeView({ filters: { status: ["running"] } }),
+  })
+  assert.equal(active.running[0]?.children?.[0]?.children?.[0]?.id, "leaf")
+  const idle = partitionSidebarConversations({
+    items: buildSidebarTree(records.slice(0, 2)), folders: [], view: makeView(),
+  })
+  assert.equal(idle.running.length, 0)
+  assert.equal(idle.pinned[0]?.id, "p")
+  assert.equal(idle.pinned[0]?.children, undefined)
 })
 
 test("a sub-agent's conversation leaves the sidebar once it has ended", () => {

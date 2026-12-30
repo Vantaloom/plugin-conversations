@@ -80,6 +80,10 @@ export function PresetGalleryPage({ route }: { route: string }) {
   const [category, setCategory] = React.useState<PresetCategory | "all">("all")
   const [detail, setDetail] = React.useState<AgentPreset | null>(null)
 
+  if (normalizedTargetMachine !== "local" && !machine?.online) {
+    return <EmptyState description={_t("machine.unavailable")} />
+  }
+
   const usable = EMPTY_AGENT_PRESETS.filter((preset) => preset.runtimes.includes(target.runtime))
   const matched = [...usable]
     .sort((a, b) => b.uses - a.uses)

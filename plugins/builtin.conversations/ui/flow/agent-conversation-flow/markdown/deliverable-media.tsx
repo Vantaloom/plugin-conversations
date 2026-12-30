@@ -39,6 +39,7 @@ import {
 
 import { NS } from "../../i18n"
 import { fileRefDisplay, fileRefName } from "../file-refs"
+import { FileMenuActions } from "../file-menu-actions"
 import { deliverableFilename, isWebTarget } from "../inline-tokens"
 
 export function DeliverableActionsMenu({
@@ -80,13 +81,14 @@ export function DeliverableActionsMenu({
       run: () => context.onRevealFileRef?.({ path: request.target }),
     })
   }
-  if (items.length === 0) {
+  if (items.length === 0 && !isFile) {
     return <>{children}</>
   }
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent menuTarget={{ kind: "conversations.deliverable" }}>
+        {isFile ? <FileMenuActions path={request.target} /> : null}
         {items.map((item) => (
           <ContextMenuItem key={item.label} onSelect={item.run}>
             <item.icon />
@@ -353,6 +355,7 @@ export function RevealMenu({
     <ContextMenu>
       {hint ? <Hint label={hint} side="top">{trigger}</Hint> : trigger}
       <ContextMenuContent menuTarget={{ kind: "conversations.media" }}>
+        <FileMenuActions path={copyPath} />
         {onReveal ? (
           <ContextMenuItem onSelect={onReveal}>
             <FolderSearchIcon />

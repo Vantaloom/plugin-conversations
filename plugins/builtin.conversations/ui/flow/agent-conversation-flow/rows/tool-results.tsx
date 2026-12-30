@@ -1,4 +1,5 @@
 import * as React from "react"
+import { FileMenuActions } from "../file-menu-actions"
 import { SelectionContextItems } from "@vantaloom/plugin-sdk/shared/context-menu-host"
 import { Hint } from "@vantaloom/plugin-sdk/shared/hint"
 
@@ -356,6 +357,7 @@ function ToolResultRowView({
           </button>
         </ContextMenuTrigger>
         <ContextMenuContent menuTarget={{ kind: "conversations.tool-file", id: row.key }} className="min-w-44">
+          <FileMenuActions path={filePath} machineId={row.file.machineId} />
           {onOpenFile ? (
             <ContextMenuItem onSelect={() => onOpenFile(row.file!)}>
               <FileCodeIcon />

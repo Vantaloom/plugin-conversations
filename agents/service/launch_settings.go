@@ -168,6 +168,7 @@ func directConnectionID(ov persistedRuntimeOverride) directConnectionFingerprint
 
 type sessionLaunchSettings struct {
 	directConnection       directConnectionFingerprint
+	directOptions          string
 	proxyID                string
 	stripNativeTools       bool
 	preserveOfficialPrompt bool
@@ -182,19 +183,30 @@ type sessionLaunchSettings struct {
 // Freeze identity and launch policy. Ignore legacy directBaseUrl: the endpoint,
 // key and headers must always come from the same revision of this exact profile.
 type ConversationLaunchSnapshot struct {
-	Version                      int    `json:"version"`
-	CapturedAtUnixMs             int64  `json:"capturedAtUnixMs,omitempty"`
-	SourceKind                   string `json:"sourceKind,omitempty"`
-	RuntimeID                    string `json:"runtimeId,omitempty"`
-	BaseRuntimeID                string `json:"baseRuntimeId,omitempty"`
-	AdapterPluginID              string `json:"adapterPluginId,omitempty"`
-	SourceDisplayName            string `json:"sourceDisplayName,omitempty"`
-	TrackMode                    string `json:"trackMode,omitempty"`
-	ExecutablePath               string `json:"executablePath,omitempty"`
-	ResolvedBinaryPath           string `json:"resolvedBinaryPath,omitempty"`
-	LaunchAlias                  string `json:"launchAlias,omitempty"`
-	ProxyID                      string `json:"proxyId,omitempty"`
-	PreserveNativeToolsInGateway *bool  `json:"preserveNativeToolsInGateway,omitempty"`
+	Version                      int             `json:"version"`
+	CapturedAtUnixMs             int64           `json:"capturedAtUnixMs,omitempty"`
+	SourceKind                   string          `json:"sourceKind,omitempty"`
+	RuntimeID                    string          `json:"runtimeId,omitempty"`
+	BaseRuntimeID                string          `json:"baseRuntimeId,omitempty"`
+	AdapterPluginID              string          `json:"adapterPluginId,omitempty"`
+	SourceDisplayName            string          `json:"sourceDisplayName,omitempty"`
+	TrackMode                    string          `json:"trackMode,omitempty"`
+	ExecutablePath               string          `json:"executablePath,omitempty"`
+	ResolvedBinaryPath           string          `json:"resolvedBinaryPath,omitempty"`
+	LaunchAlias                  string          `json:"launchAlias,omitempty"`
+	ProxyID                      string          `json:"proxyId,omitempty"`
+	PreserveNativeToolsInGateway *bool           `json:"preserveNativeToolsInGateway,omitempty"`
+	DirectOptions                json.RawMessage `json:"directOptions,omitempty"`
+}
+
+// Only the originating agent may use these public options. Older snapshots
+// omit them and keep reading the adapter's profile until explicitly synced.
+func frozenDirectOptions(runtimeID, launchConfigJSON string) string {
+	snap, ok := parseConversationLaunchSnapshot(launchConfigJSON)
+	if !ok || snap.RuntimeID != runtimeID || snap.TrackMode != "direct" {
+		return ""
+	}
+	return string(snap.DirectOptions)
 }
 
 func parseConversationLaunchSnapshot(raw string) (ConversationLaunchSnapshot, bool) {
@@ -294,11 +306,14 @@ func computeLaunchSettingsSnapshotWithTrack(
 	}
 
 	var directConnection directConnectionFingerprint
+	var directOptions string
 	if reqTrack == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_DIRECT_ENDPOINT {
 		directConnection = directConnectionID(ovPersisted)
+		directOptions = frozenDirectOptions(req.GetRuntimeId(), req.GetLaunchConfigJson())
 	}
 	return sessionLaunchSettings{
 		directConnection:       directConnection,
+		directOptions:          directOptions,
 		proxyID:                strings.TrimSpace(ovPersisted.ProxyID),
 		stripNativeTools:       strip,
 		preserveOfficialPrompt: preservePrompt,
@@ -387,6 +402,9 @@ func (h *Handler) sanitizeLaunchForRemote(ctx context.Context, targetNode, runti
 	snap.ExecutablePath = ""
 	snap.ResolvedBinaryPath = ""
 	snap.ProxyID = ""
+	if snap.RuntimeID != cleanRuntime {
+		snap.DirectOptions = nil
+	}
 	if cleanRuntime != "" {
 		snap.RuntimeID = cleanRuntime
 	}

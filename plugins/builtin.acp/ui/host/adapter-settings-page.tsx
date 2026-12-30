@@ -58,6 +58,8 @@ export function AcpCustomAgentEditor({
     [baseId, runtimes]
   )
 
+  const kind = pickAcpAgentKind(agentKinds, runtimeId, baseId)
+  const DirectSettings = kind?.directSettings?.Editor
   const [directUrl, setDirectUrl] = React.useState(
     override?.directBaseUrl ?? runtime?.directBaseUrl ?? ""
   )
@@ -70,7 +72,7 @@ export function AcpCustomAgentEditor({
   const isBuiltinBase =
     runtime?.kind === "builtin" ||
     baseRuntime?.kind === "builtin" ||
-    Boolean(pickAcpAgentKind(agentKinds, runtimeId, baseId)?.isBuiltinEngine)
+    Boolean(kind?.isBuiltinEngine)
   const supportsOfficial =
     !isBuiltinBase &&
     (runtime?.supportsOfficialSubscription ?? baseRuntime?.supportsOfficialSubscription ?? true)
@@ -162,6 +164,13 @@ export function AcpCustomAgentEditor({
         checkedDirectSet={checkedDirectSet}
         savePatch={savePatch}
       />
+      {activeTrack === "direct" && DirectSettings && override && (
+        <DirectSettings
+          key={JSON.stringify([service?.nodeId, runtimeId, override.directBaseUrl])}
+          profile={override}
+          savePatch={savePatch}
+        />
+      )}
     </div>
   )
 }

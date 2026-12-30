@@ -218,11 +218,17 @@ func TestL96R2OfficialScopeEnforcementCloseCleanupLaunchSanitizeAndVtlStage2Deny
 	}
 
 	// 2. [MEDIUM-4] sanitizeLaunchForRemote consults `remoteHostFor(targetNode)` (`remoteHostFn`)!
-	gotRt, _ := host.sanitizeLaunchForRemote(ctx, "node-gpu", "derived-shared-profile", `{"version":1,"runtimeId":"derived-shared-profile","baseRuntimeId":"vantaloom","executablePath":"C:\\local\\bin.exe"}`)
+	gotRt, shared := host.sanitizeLaunchForRemote(ctx, "node-gpu", "derived-shared-profile", `{"version":1,"runtimeId":"derived-shared-profile","baseRuntimeId":"vantaloom","executablePath":"C:\\local\\bin.exe","trackMode":"direct","directOptions":{"search":true}}`)
+	if frozenDirectOptions(gotRt, shared) != `{"search":true}` {
+		t.Fatal("lost the shared agent's direct options")
+	}
 	if gotRt != "derived-shared-profile" {
 		t.Fatalf("expected remoteHostFn to confirm derived-shared-profile on target node, got %q", gotRt)
 	}
-	fallbackRt, _ := host.sanitizeLaunchForRemote(ctx, "node-gpu", "derived-local-only", `{"version":1,"runtimeId":"derived-local-only","baseRuntimeId":"vantaloom"}`)
+	fallbackRt, fallback := host.sanitizeLaunchForRemote(ctx, "node-gpu", "derived-local-only", `{"version":1,"runtimeId":"derived-local-only","baseRuntimeId":"vantaloom","trackMode":"direct","directOptions":{"search":true}}`)
+	if frozenDirectOptions(fallbackRt, fallback) != "" {
+		t.Fatal("the base agent inherited a different profile's direct options")
+	}
 	if fallbackRt != "vantaloom" {
 		t.Fatalf("expected missing derived runtime to fall back to vantaloom, got %q", fallbackRt)
 	}

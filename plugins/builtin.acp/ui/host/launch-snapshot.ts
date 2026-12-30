@@ -49,6 +49,11 @@ export function parseConversationLaunchSnapshot(
           ? parsed.preserveNativeToolsInGateway
           : true,
       directBaseUrl: "", // Ignore endpoints frozen by older versions.
+      directOptions:
+        track === "direct" && parsed.directOptions && typeof parsed.directOptions === "object" &&
+        !Array.isArray(parsed.directOptions)
+          ? parsed.directOptions
+          : undefined,
       permissionModeId:
         typeof parsed.permissionModeId === "string" && parsed.permissionModeId.trim()
           ? parsed.permissionModeId.trim()

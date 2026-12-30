@@ -272,5 +272,7 @@ export interface ConversationLaunchSnapshot {
   proxyId: string
   preserveNativeToolsInGateway: boolean
   directBaseUrl: string
+  /** 适配器公开的直连选项。老快照缺省，空配置显式保存为 {}。 */
+  directOptions?: Readonly<Record<string, string | number | boolean>>
   permissionModeId?: string
 }

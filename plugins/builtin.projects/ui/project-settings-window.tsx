@@ -311,7 +311,7 @@ function MachinesPage({ project, save }: PageProps) {
   const _t = useT(NS)
   const machines = useMachines()
   const t = project.template
-  const others = machines.filter((m) => !m.isSelf)
+  const others = machines.filter((m) => !m.isSelf && m.online)
   // 本机在选项里写 local（下拉的值不能是空串），存的时候是空（= 本机）。
   const options = [
     { value: LOCAL_MACHINE, label: _t("machines.local") },

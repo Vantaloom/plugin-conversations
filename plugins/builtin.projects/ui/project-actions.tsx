@@ -63,8 +63,10 @@ export function NewSessionInProjectButton({ project }: ProjectContext) {
       ctx.backend?.normalizeNodeId ? ctx.backend.normalizeNodeId(id) : (id?.trim() || "local")
     const targetId = norm(machineId)
     if (targetId === "local") return undefined
-    const m = machines.find((x) => norm(x.id) === targetId)
-    return m && !m.isSelf ? { id: m.id, name: m.name, os: m.os, isSelf: m.isSelf } : undefined
+    const m = machines.find((x) => norm(x.id) === targetId || x.canonicalId === targetId)
+    if (m?.isSelf) return undefined
+    if (!m?.online) return null
+    return { id: m.id, name: m.name, os: m.os, isSelf: m.isSelf }
   }, [ctx.backend, machineId, machines])
   const onPick = React.useCallback(
     (target: NewConversationTarget) => {
@@ -97,7 +99,7 @@ export function NewSessionInProjectButton({ project }: ProjectContext) {
     },
     [_t, ctx, machines, project.id, service]
   )
-  if (!record) return null
+  if (!record || machine === null) return null
   return (
     <NewConversationButton
       label={_t("action.newSession")}

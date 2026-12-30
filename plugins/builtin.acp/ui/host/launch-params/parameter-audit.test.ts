@@ -23,11 +23,40 @@ const fmt: AuditFormatters = {
   formatProxy: (p) => p || "(default)",
   formatNativePolicy: (track, p) => (track !== "custom" ? "locked" : p ? "preserve" : "strip"),
   formatDirectUrl: (u) => u || "(empty)",
+  formatDirectOptions: (options) => JSON.stringify(options),
   formatModelScope: ({ activeModel, poolKey, allowedCount }) =>
     `${activeModel || "auto"}@${poolKey}[${allowedCount}]`,
 }
 
 describe("auditConversationParameters", () => {
+  it("distinguishes frozen defaults from a legacy conversation without direct settings", () => {
+    const runtime = "example--one"
+    const snapshot = parseConversationLaunchSnapshot(JSON.stringify({
+      version: 1, runtimeId: runtime, baseRuntimeId: "example", trackMode: "direct",
+      sourceDisplayName: "Test", directOptions: {},
+    }))!
+    const audit = () => auditConversationParameters({
+      record: { id: "conv", title: "Test", runtime, trackMode: "direct",
+        launchConfigJson: serializeConversationLaunchSnapshot(snapshot) },
+      runtimes: [{ id: runtime, name: "Test", kind: "acp", installed: true, defaultTrackMode: "direct" }],
+      overrides: [{ runtimeId: runtime, baseRuntimeId: "example", defaultTrackMode: "direct" }],
+      adapterCatalog: [{
+        runtimeId: "example", pluginId: "example", defaultName: "Test",
+        directSettings: { Editor: () => null, snapshot: () => ({ retries: 0, search: false }) },
+      }],
+      formatters: fmt,
+    })
+    const before = audit()
+    assert.deepEqual(before.effectiveDirectOptions, {})
+    assert.equal(before.driftCount, 1)
+    snapshot.directOptions = before.latestDirectOptions
+    assert.equal(audit().driftCount, 0)
+    delete snapshot.directOptions
+    const legacy = audit()
+    assert.equal(legacy.driftCount, 0)
+    assert.equal(legacy.rows.find((r) => r.id === "directOptions")?.drift, "live_follows")
+  })
+
   it("uses the agent's live direct URL while preserving other frozen parameters", () => {
     const runtime = "claude-code--direct"
     const launchConfigJson = JSON.stringify({

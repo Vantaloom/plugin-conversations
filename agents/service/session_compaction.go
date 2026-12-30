@@ -181,10 +181,10 @@ func (h *Handler) recordCompactCommand(ctx context.Context, convID, commandText 
 
 // Like a prompt, a new compaction can contact the upstream. Retire an idle
 // relay before reuse, never a turn or a compaction already in flight.
-func (h *Handler) sessionForCompaction(convID string) (*managedACPSession, error) {
+func (h *Handler) sessionForCompaction(launch *acphostv1.StartTurnRequest) (*managedACPSession, error) {
 	h.sessMu.Lock()
 	defer h.sessMu.Unlock()
-	sess := h.sessions[convID]
+	sess := h.sessions[launch.ConversationId]
 	if sess == nil || sess.isClosed() {
 		return nil, nil
 	}
@@ -192,8 +192,14 @@ func (h *Handler) sessionForCompaction(convID string) (*managedACPSession, error
 		sess.launchSettings.directConnection == (directConnectionFingerprint{}) {
 		return sess, nil
 	}
+	// A credential change may require a restart even when the conversation
+	// store is unavailable. Use the same snapshot to compare and to relaunch.
+	if launch.LaunchConfigJson == "" && (launch.RuntimeId == "" || launch.RuntimeId == sess.runtimeID) {
+		launch.LaunchConfigJson = sess.launchConfigJSON
+	}
 	state, _ := h.overridesStore.Get()
-	if sess.launchSettings.directConnection == directConnectionID(state.Overrides[sess.runtimeID]) {
+	if sess.launchSettings.directConnection == directConnectionID(state.Overrides[sess.runtimeID]) &&
+		sess.launchSettings.directOptions == frozenDirectOptions(sess.runtimeID, launch.LaunchConfigJson) {
 		return sess, nil
 	}
 	sess.mu.Lock()
@@ -268,7 +274,17 @@ func (h *Handler) CompactSession(
 		}
 	}
 
-	sess, err := h.sessionForCompaction(convID)
+	synthReq := &acphostv1.StartTurnRequest{
+		ConversationId:       convID,
+		RuntimeId:            rtID,
+		ModelId:              modelID,
+		ModeId:               req.Msg.GetModeId(),
+		Effort:               effort,
+		TrackMode:            trackMode,
+		LaunchConfigJson:     launchCfgJSON,
+		AccessibleMachineIds: machines,
+	}
+	sess, err := h.sessionForCompaction(synthReq)
 	if err != nil {
 		return nil, err
 	}
@@ -282,19 +298,8 @@ func (h *Handler) CompactSession(
 			return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 		}
 		roots, remoteMounts, _ := node.PartitionWorkspaces(workspaceRoots, remoteWorkspaces, h.env.EffectiveNodeID())
-		synthReq := &acphostv1.StartTurnRequest{
-			ConversationId:   convID,
-			RuntimeId:        rtID,
-			WorkspaceRoots:   withScratchpadRoot(roots, scratchpad),
-			ModelId:          modelID,
-			ModeId:           req.Msg.GetModeId(),
-			Effort:           effort,
-			TrackMode:        trackMode,
-			LaunchConfigJson: launchCfgJSON,
-
-			AccessibleMachineIds: machines,
-			RemoteWorkspaces:     remoteMounts,
-		}
+		synthReq.WorkspaceRoots = withScratchpadRoot(roots, scratchpad)
+		synthReq.RemoteWorkspaces = remoteMounts
 		ovState, _ := h.overridesStore.Get()
 		ovEffective, hasOv, turnBaseRtID := resolveEffectiveOverrideForTurn(synthReq, ovState)
 		reqTrack := h.resolveEffectiveTrackForTurn(ctx, trackMode, ovEffective, hasOv, turnBaseRtID)
