@@ -324,7 +324,7 @@ export interface OpenCommandRequest {
 
 declare module "cordis" {
   interface Events {
-    "conversation/open-file"(groupId: string, file: AgentConversationFlowFile): void
+    "conversation/open-file"(groupId: string, file: AgentConversationFlowFile & { rootId?: string }): void
     "conversation/open-diff"(groupId: string, file: AgentConversationFlowFile): void
     "conversation/open-command"(request: OpenCommandRequest): void
     "conversation/open-folder"(groupId: string, path: string): void
