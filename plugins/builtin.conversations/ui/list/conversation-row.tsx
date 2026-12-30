@@ -325,7 +325,7 @@ export const ConversationRow = React.memo(function ConversationRow({
   return (
     <ContextMenu onOpenChange={retainContext}>
       <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "sidebar.conversation", id: conversation.id, scope: scope.kind }} className="min-w-44">
         <ConversationMenuItems
           conversation={conversation}
           actions={actions}

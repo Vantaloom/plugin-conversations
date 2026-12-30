@@ -78,7 +78,7 @@ export function SessionLinkToken({
           </span>
         </ContextMenuTrigger>
       </Hint>
-      <ContextMenuContent>
+      <ContextMenuContent menuTarget={{ kind: "conversations.link" }}>
         <ContextMenuItem onSelect={copy}>
           <LinkIcon />
           {_t("copy.link")}

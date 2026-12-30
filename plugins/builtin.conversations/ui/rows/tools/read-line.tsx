@@ -76,7 +76,7 @@ function FileLinks({
                     </button>
                   </ContextMenuTrigger>
                 </Hint>
-                <ContextMenuContent className="min-w-44">
+                <ContextMenuContent menuTarget={{ kind: "conversations.read", id: file.path }} className="min-w-44">
                   <ContextMenuItem onSelect={() => onOpen(file)}>
                     <PanelRightIcon />
                     {_t("action.openSide")}</ContextMenuItem>

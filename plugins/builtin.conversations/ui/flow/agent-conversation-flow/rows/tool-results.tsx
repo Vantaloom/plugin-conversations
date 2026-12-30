@@ -214,7 +214,7 @@ function ShellToolResultView({
         </div>
       </div>
         </ContextMenuTrigger>
-        <ContextMenuContent className="min-w-44">
+        <ContextMenuContent menuTarget={{ kind: "conversations.tool", id: event.id }} className="min-w-44">
           <SelectionContextItems />
           {command ? (
             <ContextMenuItem
@@ -355,7 +355,7 @@ function ToolResultRowView({
             {content}
           </button>
         </ContextMenuTrigger>
-        <ContextMenuContent className="min-w-44">
+        <ContextMenuContent menuTarget={{ kind: "conversations.tool-file", id: row.key }} className="min-w-44">
           {onOpenFile ? (
             <ContextMenuItem onSelect={() => onOpenFile(row.file!)}>
               <FileCodeIcon />

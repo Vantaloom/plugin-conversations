@@ -264,7 +264,7 @@ export function ProjectGroup({
     row: (
       <ContextMenu onOpenChange={retainContext}>
         <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
-        <ContextMenuContent className="min-w-44">
+        <ContextMenuContent menuTarget={{ kind: "sidebar.project", id: project.id }} className="min-w-44">
           <ProjectMenuItems
             context={context}
             onTogglePin={onTogglePin}

@@ -94,7 +94,7 @@ export function AcpRuntimeItems({ machine, pick, runtimeItemMenu }: AgentRuntime
         runtimeItemMenu && itemMenus > 0 ? (
           <ContextMenu key={runtime.id}>
             <ContextMenuTrigger asChild>{item(runtime)}</ContextMenuTrigger>
-            <ContextMenuContent className={MENU_CONTENT_CLASS}>
+            <ContextMenuContent menuTarget={{ kind: "conversations.runtime", id: runtime.id, scope: machine?.id }} className={MENU_CONTENT_CLASS}>
               <Slot<AgentRuntimeItemMenuContext>
                 id={CONVERSATION_LIST_SLOTS.agentRuntimeItemMenu}
                 context={{

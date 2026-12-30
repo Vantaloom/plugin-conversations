@@ -149,7 +149,7 @@ function PlainChangeFileRow({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{rowContent}</ContextMenuTrigger>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "conversations.change", id: event.id }} className="min-w-44">
         {canOpenFile ? (
           <ContextMenuItem onSelect={openFile}>
             <FileCodeIcon />

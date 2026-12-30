@@ -86,7 +86,7 @@ export function DeliverableActionsMenu({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
-      <ContextMenuContent>
+      <ContextMenuContent menuTarget={{ kind: "conversations.deliverable" }}>
         {items.map((item) => (
           <ContextMenuItem key={item.label} onSelect={item.run}>
             <item.icon />
@@ -352,7 +352,7 @@ export function RevealMenu({
   return (
     <ContextMenu>
       {hint ? <Hint label={hint} side="top">{trigger}</Hint> : trigger}
-      <ContextMenuContent>
+      <ContextMenuContent menuTarget={{ kind: "conversations.media" }}>
         {onReveal ? (
           <ContextMenuItem onSelect={onReveal}>
             <FolderSearchIcon />

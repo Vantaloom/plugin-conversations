@@ -56,7 +56,7 @@ function AgentInputAttachmentChip({
       <Hint label={hintLabel} side="top">
         <ContextMenuTrigger asChild>{chip}</ContextMenuTrigger>
       </Hint>
-      <ContextMenuContent className="min-w-44">
+      <ContextMenuContent menuTarget={{ kind: "conversations.attachment", id: attachment.id }} className="min-w-44">
         {retry && onRetry ? (
           <ContextMenuItem onSelect={onRetry}>
             <RotateCwIcon />
