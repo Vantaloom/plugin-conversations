@@ -48,7 +48,7 @@ func (b *directBinding) close() {
 }
 
 func (h *Handler) openDirect(ctx context.Context, b *directBinding, id, provider, base, endpoint, key, proxy string) error {
-	if h.kernelClient == nil || id == "" || !strings.HasPrefix(provider, "official.") || !strings.HasPrefix(endpoint, "https://") {
+	if h.kernelClient == nil || id == "" || provider == "" || !strings.HasPrefix(endpoint, "https://") {
 		return errors.New("无效的托管直连配置")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -72,7 +72,12 @@ func (h *Handler) openDirect(ctx context.Context, b *directBinding, id, provider
 				b.textOnly = slices.Contains(entry.Operations, "text-only")
 				b.nativeSearch = slices.Contains(entry.Operations, "native-search")
 				if slices.Contains(entry.Operations, "batch") {
-					b.prefix = strings.TrimPrefix(provider, "official.")
+					// 工具名使用插件的名称部分，路由与会话始终保留完整提供者 ID。
+					name := provider[strings.LastIndexByte(provider, '.')+1:]
+					if name == "" {
+						return errors.New("无效的批量工具名称")
+					}
+					b.prefix = name
 				}
 			}
 		}
