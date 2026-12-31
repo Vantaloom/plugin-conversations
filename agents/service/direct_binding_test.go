@@ -11,9 +11,50 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	kernel "vantaloom.dev/proto/gen/vantaloom/kernel/v1"
+	"vantaloom.dev/proto/gen/vantaloom/kernel/v1/kernelv1connect"
 	acp "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	rpc "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
 )
+
+type directPlugins struct {
+	kernelv1connect.KernelTransportServiceClient
+	provider *kernel.PluginStateSummary
+}
+
+func (d directPlugins) ListPlugins(context.Context, *connect.Request[kernel.ListPluginsRequest]) (*connect.Response[kernel.ListPluginsResponse], error) {
+	return connect.NewResponse(&kernel.ListPluginsResponse{Plugins: []*kernel.PluginStateSummary{d.provider}}), nil
+}
+
+func TestSelectedDirectProvider(t *testing.T) {
+	const endpoint = "https://example.invalid/v1"
+	for _, id := range []string{"private.example", "official.example"} {
+		t.Run(id, func(t *testing.T) {
+			entry := &kernel.PluginContribution{Point: "acp.direct.codex", Id: endpoint, Protocol: 1, Operations: []string{"responses", "batch"}}
+			plugin := &kernel.PluginStateSummary{PluginId: id, Enabled: true, Provides: []string{"acp.direct." + id}, Contributions: []*kernel.PluginContribution{entry}}
+			h := &Handler{dataDir: t.TempDir(), kernelClient: directPlugins{provider: plugin}}
+			open := func(url string) error {
+				b := &directBinding{}
+				defer b.close()
+				err := h.openDirect(t.Context(), b, "session", id, "codex", url, "", "")
+				if err == nil && b.prefix != "example" {
+					t.Fatalf("unexpected tool prefix %q", b.prefix)
+				}
+				return err
+			}
+			if err := open(endpoint); err != nil {
+				t.Fatal(err)
+			}
+			if open(endpoint+"/other") == nil {
+				t.Fatal("accepted unregistered address")
+			}
+			plugin.PluginId = "another.example"
+			if open(endpoint) == nil {
+				t.Fatal("accepted a different provider")
+			}
+		})
+	}
+}
 
 type handoffPolicy struct {
 	rpc.DirectPolicyServiceClient

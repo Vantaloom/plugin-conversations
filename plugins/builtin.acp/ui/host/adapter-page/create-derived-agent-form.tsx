@@ -58,11 +58,15 @@ export function CreateDerivedAgentForm({
   const plugins = React.useSyncExternalStore(manager.subscribe, manager.kernelPlugins, manager.kernelPlugins)
   const availability = React.useSyncExternalStore(manager.subscribe, manager.kernelAvailability, manager.kernelAvailability)
   const profiles = supportsDirect && availability === "ready" ? plugins.flatMap((plugin) => {
-    if (!plugin.enabled || !plugin.provides.includes("acp.direct." + plugin.id) || plugin.problem || plugin.offNeeds?.length || !plugin.id.startsWith("official.")) return []
+    if (!plugin.enabled || !plugin.provides.includes("acp.direct." + plugin.id) || plugin.problem || plugin.offNeeds?.length) return []
     return (plugin.contributions ?? []).filter((entry) =>
       entry.point === "acp.direct." + (runtime?.baseRuntimeId || runtimeId) &&
       entry.protocol === 1 && entry.operations.includes("responses") && entry.id.startsWith("https://")
-    ).map((entry) => ({ value: plugin.id, label: entry.label, endpoint: entry.id }))
+    ).map((entry) => ({
+      value: plugin.id,
+      label: plugin.id.startsWith("official.") ? entry.label : `${entry.label} · ${plugin.id}`,
+      endpoint: entry.id,
+    }))
   }) : []
   const [provider, setProvider] = React.useState("")
   const profile = profiles.find((item) => item.value === provider)
