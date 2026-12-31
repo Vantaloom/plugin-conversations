@@ -49,6 +49,48 @@ func setupTestServer(t *testing.T, opts store.Options) (*service.Handler, conver
 	return h, cli, cleanup
 }
 
+func TestRemoteCreateKeepsConversationLocalOnHostAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	opts := store.Options{RootDir: t.TempDir(), NodeID: "host-canonical"}
+	_, host, stop := setupTestServer(t, opts)
+	func() {
+		defer stop()
+		req := connect.NewRequest(&conversationsv1.CreateConversationRequest{
+			Meta:           &commonv1.CommandMeta{TargetNodeId: "caller-alias"},
+			ConversationId: "host-session",
+			Title:          "Report",
+		})
+		req.Header().Set("X-Vantaloom-Node-Id", "caller-alias")
+		created, err := host.CreateConversation(ctx, req)
+		if err != nil || created.Msg.Conversation.GetNodeId() != "" {
+			t.Fatalf("create: %v %v", created, err)
+		}
+		_, err = host.PutArtifact(ctx, connect.NewRequest(&conversationsv1.PutArtifactRequest{
+			ConversationId: "host-session",
+			ArtifactId:     "report",
+			Kind:           "html",
+			Name:           "报告",
+			MimeType:       "text/html",
+			Data:           []byte("<h1>Report</h1>"),
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}()
+	_, restarted, cleanup := setupTestServer(t, opts)
+	defer cleanup()
+	list, err := restarted.ListConversations(ctx, connect.NewRequest(&conversationsv1.ListConversationsRequest{FilterNodeId: "local"}))
+	if err != nil || len(list.Msg.Items) != 1 || list.Msg.Items[0].GetId() != "host-session" || list.Msg.Items[0].GetNodeId() != "" {
+		t.Fatalf("local directory after restart: %v %v", list, err)
+	}
+	report, err := restarted.GetArtifact(ctx, connect.NewRequest(&conversationsv1.GetArtifactRequest{
+		ConversationId: "host-session", ArtifactId: "report", IncludeContent: true,
+	}))
+	if err != nil || report.Msg.Text != "<h1>Report</h1>" {
+		t.Fatalf("local artifact after restart: %v %v", report, err)
+	}
+}
+
 // buildMinimalPNG Header (1x1 or WxH PNG header bytes for zero-decode dimension sniffing)
 func buildMinimalPNG(w, h uint32) []byte {
 	buf := make([]byte, 33)

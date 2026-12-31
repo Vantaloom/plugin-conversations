@@ -159,10 +159,10 @@ export class ConversationMutations {
         const nodeId = normalizedMachine
         const res = await this.env.rpc().createConversation(
           create(CreateConversationRequestSchema, {
+            // meta 和请求头选定宿主，宿主本地的记录用空 nodeId，避免保存调用端的机器别名。
             meta: makeCmdMeta(nodeId),
             conversationId: id,
             title,
-            nodeId: machine ?? "",
             runtime: options.runtime ?? "",
             runtimeName: options.runtimeName ?? "",
             preset: options.preset ?? "",

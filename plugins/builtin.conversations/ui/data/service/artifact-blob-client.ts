@@ -29,6 +29,7 @@ const ARTIFACT_RETRY_COOLDOWN_MS = 5000
 
 interface CachedArtifactContent extends ArtifactContentState {
   failedAt?: number
+  failedNodeId?: string
   /** 读的是哪一版（产物更新时间）：新版本来了就重读。 */
   updatedAt: number
 }
@@ -45,6 +46,7 @@ export class ArtifactBlobClient {
   private inFlightConversations = new Set<string>()
   private failedAtByConversation = new Map<string, number>()
   private contentCache = new Map<string, CachedArtifactContent>()
+  private connectionEpoch = 0
   private readonly env: ConversationServiceEnv
   private readonly convStates: Map<string, LiveConvState>
   private readonly dirStore?: DirectoryStore
@@ -77,6 +79,13 @@ export class ArtifactBlobClient {
   }
 
   resetOnDisconnect(): void {
+    // 断线/切账号后，旧连接的响应不能再填充新连接的列表或内容。
+    this.connectionEpoch++
+    for (const id of this.contentCache.keys()) this.dropContent(id)
+    this.allArtifacts = EMPTY_ARTIFACTS
+    this.byConversation.clear()
+    this.staleByConversation.clear()
+    this.inFlightConversations.clear()
     this.bootstrappedNodes.clear()
     this.inFlightNodes.clear()
     this.failedAtByNode.clear()
@@ -120,8 +129,10 @@ export class ArtifactBlobClient {
     const cleanNode = nodeId.trim() || "local"
     if (!this.env.isLiveV3() || this.inFlightNodes.has(cleanNode)) return
     this.inFlightNodes.add(cleanNode)
+    const epoch = this.connectionEpoch
     try {
       const fetched = await this.fetchArtifacts(cleanNode, "")
+      if (epoch !== this.connectionEpoch) return
       const fetchedIds = new Set(fetched.map((a) => a.id))
       // 这台机器上这一批没带回来的：单独拉过的会话的留着（批次只有最近 200 条），其余的当已删掉。
       const preserved = this.allArtifacts.filter(
@@ -133,13 +144,21 @@ export class ArtifactBlobClient {
       // Only mark bootstrapped AFTER RPC succeeds so transient errors never permanently lock empty state!
       this.bootstrappedNodes.add(cleanNode)
       this.failedAtByNode.delete(cleanNode)
+      // 只重连对端时本机连接没有重置。列表请求成功即唤醒该节点上读取失败的标签。
+      for (const [id, content] of this.contentCache) {
+        if (content.failedNodeId === cleanNode) this.dropContent(id)
+      }
+      for (const id of this.failedAtByConversation.keys()) {
+        if (this.resolveConversationNodeId(id) === cleanNode) this.failedAtByConversation.delete(id)
+      }
       this.env.emitAll()
     } catch (err) {
+      if (epoch !== this.connectionEpoch) return
       this.bootstrappedNodes.delete(cleanNode)
       this.failedAtByNode.set(cleanNode, Date.now())
       this.env.notifyError(formatRpcError(err))
     } finally {
-      this.inFlightNodes.delete(cleanNode)
+      if (epoch === this.connectionEpoch) this.inFlightNodes.delete(cleanNode)
     }
   }
 
@@ -147,17 +166,20 @@ export class ArtifactBlobClient {
   async refreshConversationArtifacts(conversationId: string): Promise<void> {
     if (!this.env.isLiveV3() || !conversationId || this.inFlightConversations.has(conversationId)) return
     this.inFlightConversations.add(conversationId)
+    const epoch = this.connectionEpoch
     try {
       const fetched = await this.fetchArtifacts(this.resolveConversationNodeId(conversationId), conversationId)
+      if (epoch !== this.connectionEpoch) return
       this.setAll([...fetched, ...this.allArtifacts.filter((a) => a.conversationId !== conversationId)])
       this.fetchedConversations.add(conversationId)
       this.failedAtByConversation.delete(conversationId)
       this.env.emitAll()
     } catch (err) {
+      if (epoch !== this.connectionEpoch) return
       this.failedAtByConversation.set(conversationId, Date.now())
       this.env.notifyError(formatRpcError(err))
     } finally {
-      this.inFlightConversations.delete(conversationId)
+      if (epoch === this.connectionEpoch) this.inFlightConversations.delete(conversationId)
     }
   }
 
@@ -259,7 +281,7 @@ export class ArtifactBlobClient {
         if (this.contentCache.get(artifactId) !== pending) return
         // NEVER cache { text: "" } on RPC error! Store explicit error + retry cooldown instead.
         const errMsg = formatRpcError(err)
-        this.contentCache.set(artifactId, { loading: false, error: errMsg, failedAt: Date.now(), updatedAt })
+        this.contentCache.set(artifactId, { loading: false, error: errMsg, failedAt: Date.now(), failedNodeId: nodeId, updatedAt })
         this.env.notifyError(errMsg)
         this.env.emitAll()
       })
