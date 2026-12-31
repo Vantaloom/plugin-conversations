@@ -75,6 +75,7 @@ export function subagentAction(event: AgentConversationFlowEvent): SubagentActio
   // 一个工具名多个动作（Antigravity manage_subagents）、或编排类调用：后端已经定了动作，先认它。
   const decided = event.subagents?.[0]?.action
   if (decided && BACKEND_ACTIONS.has(decided)) return decided as SubagentAction
+  if (event.kind === "subagent" && subagentToolName(event).endsWith("_dispatch")) return "dispatch"
   const action = ACTION_BY_TOOL[subagentToolName(event)] ?? "manage"
   if (action === "message" && subagentToolName(event) === "send_message" && rawInputField(event, "to") === "parent") {
     return "messageParent"
@@ -139,12 +140,17 @@ export function isRunningEvent(event: AgentConversationFlowEvent): boolean {
 }
 
 /** 这一行派出来的子会话（没有 = 这个智能体的子代理不能进入）。 */
+export function subagentConversations(records: readonly ConversationRecord[], parentId: string, eventId: string) {
+  return records.filter((record) => record.parentConversationId === parentId && record.parentEventId === eventId)
+}
+
 export function subagentConversation(
   records: ReadonlyArray<ConversationRecord>,
   parentId: string,
   eventId: string
 ): ConversationRecord | undefined {
-  return records.find((r) => r.parentConversationId === parentId && r.parentEventId === eventId)
+  const matches = subagentConversations(records, parentId, eventId)
+  return matches.length === 1 ? matches[0] : undefined
 }
 
 /** 派发返回后，异步子任务仍可能被停止或失败。子会话有自己的终态。 */
@@ -189,7 +195,10 @@ export function runningSubagents(
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!
     if (event.kind !== "subagent" || !isRunningEvent(event) || subagentAction(event) !== "dispatch") continue
-    const conversation = children.find((c) => c.parentEventId === event.id)
+    const matches = children.filter((c) => c.parentEventId === event.id)
+    // A batch has one tool row but each live child owns a separate card below.
+    if (matches.length > 1) continue
+    const conversation = matches[0]
     if (conversation) seen.add(conversation.id)
     out.push({
       key: event.id,

@@ -166,6 +166,9 @@ func (h *Handler) runSubagent(ctx context.Context, spec subagentSpec) (*acp.Suba
 		parentNodeID = selfID
 		childConnPoolKey = ""
 		childRuntime, childLaunchJSON = h.sanitizeLaunchForRemote(ctx, targetNode, childRuntime, childLaunchJSON)
+		if h.isManaged(spec.parentID) && childRuntime != parent.GetRuntime() {
+			return nil, errors.New("the target machine lacks the configured managed agent")
+		}
 		if remapped := h.resolveRemoteSubagentModel(ctx, targetNode, childModel); remapped != "" && remapped != childModel {
 			childModel = remapped
 			if !slices.Contains(childAllowedModels, remapped) {
@@ -252,11 +255,12 @@ func (h *Handler) runSubagent(ctx context.Context, spec subagentSpec) (*acp.Suba
 		rec.waiter = waiter
 	}
 	h.subagents.put(rec)
-	h.setSubagentStatusOnNode(targetNode, childID, subagentRunning)
-	out := &acp.SubagentRunResult{ConversationID: childID, Name: spec.title}
-	if isRemote {
-		out.Machine = targetNode
+	if err := h.rememberChild(rec); err != nil {
+		h.endSubagent(rec, subagentOutcome{status: subagentFailed, note: "Could not record the child task."})
+		return nil, err
 	}
+	h.setSubagentStatusOnNode(targetNode, childID, subagentRunning)
+	out := &acp.SubagentRunResult{ConversationID: childID, Name: spec.title, Machine: targetNode}
 
 	if h.conversationClosed(spec.parentID) {
 		err = errConversationClosed
@@ -265,13 +269,28 @@ func (h *Handler) runSubagent(ctx context.Context, spec subagentSpec) (*acp.Suba
 		if rHost == nil {
 			err = fmt.Errorf("remote acp-host client unavailable for machine %q", targetNode)
 		} else {
-			_, err = rHost.StartTurn(node.WithTargetNode(context.Background(), targetNode), connect.NewRequest(req))
-			if err == nil {
+			_, err = rHost.StartTurn(node.WithTargetNode(ctx, targetNode), connect.NewRequest(req))
+			if err == nil && !h.isManaged(spec.parentID) {
 				h.attachRemoteSubagentWatch(targetNode, rec)
 			}
 		}
 	} else {
 		_, err = h.StartTurn(hostStartedTurn(context.Background()), connect.NewRequest(req))
+	}
+	if isRemote && spec.background && h.isManaged(spec.parentID) && err != nil {
+		switch connect.CodeOf(err) {
+		case connect.CodeCanceled, connect.CodeDeadlineExceeded, connect.CodeUnknown, connect.CodeUnavailable:
+			h.subagents.mu.Lock()
+			if subagentEnded(rec.status) {
+				out.Status, out.Report = rec.status, rec.lastOutcome.report
+				h.subagents.mu.Unlock()
+				return out, nil
+			}
+			rec.status = "unknown"
+			h.subagents.mu.Unlock()
+			out.Status, out.Note = "unknown", "Start unconfirmed. Do not resend."
+			return out, h.rememberChild(rec)
+		}
 	}
 	if connect.CodeOf(err) == connect.CodeCanceled {
 		// Stopped while it was starting, by its user or with its caller: it ends like any stopped turn.

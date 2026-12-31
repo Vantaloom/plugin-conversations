@@ -17,7 +17,7 @@ import { MESSAGES, NS } from "./i18n"
 import {
   isRunningEvent,
   subagentAction,
-  subagentConversation,
+  subagentConversations,
   subagentDispatchInput,
   subagentName,
   subagentIssue,
@@ -28,7 +28,8 @@ import {
 
 function SubagentDetail({ event, conversationId }: TraceDetailProps) {
   const _t = useT(NS)
-  const child = subagentConversation(useConversationList(), conversationId, event.id)
+  const children = subagentConversations(useConversationList(), conversationId, event.id)
+  const child = children.length === 1 ? children[0] : undefined
   const issue = subagentIssue(event, child)
   const contextTokens = subagentContextTokens(child)
   const action = subagentAction(event)
@@ -60,6 +61,12 @@ function SubagentDetail({ event, conversationId }: TraceDetailProps) {
   const result = running || (issue && event.status === "done") ? "" : subagentResult(event)
   return (
     <>
+      {children.length > 1 ? children.map((record) => (
+        <div key={record.id} className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate">{record.title}</span>
+          <ChildAction conversationId={conversationId} child={record} />
+        </div>
+      )) : null}
       {task ? (
         <TraceDetailSection label={_t("field.task")} copy={task}>
           <p className="text-body whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">{task}</p>
@@ -98,11 +105,13 @@ function SubagentDetail({ event, conversationId }: TraceDetailProps) {
 
 /** 派出的子代理（有子会话）：活着就进入它，结束了就在这个会话的标签页区只读打开它。 */
 function SubagentActions({ event, conversationId }: TraceDetailProps) {
+  const children = subagentConversations(useConversationList(), conversationId, event.id)
+  return children.length === 1 && children[0] ? <ChildAction conversationId={conversationId} child={children[0]} /> : null
+}
+
+function ChildAction({ conversationId, child }: { conversationId: string; child: ConversationRecord }) {
   const _t = useT(NS)
   const ctx = useWorkbench()
-  const records = useConversationList()
-  const child = subagentConversation(records, conversationId, event.id)
-  if (!child) return null
   if (subagentAlive(child)) {
     return (
       <Button type="button" size="xs" variant="ghost" onClick={() => ctx.shell.navigate(`/conversations/${child.id}`)}>

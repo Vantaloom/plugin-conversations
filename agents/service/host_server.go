@@ -82,6 +82,12 @@ type inflightLaunch struct {
 
 // Handler implements `AcpHostServiceHandler`.
 type Handler struct {
+	managed       sync.Map
+	batchContext  context.Context
+	stopBatches   context.CancelFunc
+	batchTails    sync.Map
+	directWorkers sync.Map
+	sessionTopic  *plugin.TopicPublisher
 	acp_hostv1connect.UnimplementedAcpHostServiceHandler
 
 	toolChanges   toolChangeStash
@@ -397,14 +403,22 @@ func NewHandler(dataDir string, opts Options) (*Handler, error) {
 	h.mcpBridge = acp.NewMCPBridge("vantaloom-harness", "3.0.0", &harnessMCPInvoker{host: h})
 	h.mcpBridge.SetVtlHandler(&vtlLoopbackHandler{host: h})
 	if opts.Env.KernelURL != "" {
+		h.sessionTopic = plugin.NewTopicPublisher(opts.Env, "acp.managed", func() any { return map[string]int64{"revision": time.Now().UnixNano()} })
 		h.pendingTopic = plugin.NewTopicPublisher(opts.Env, pendingInputsTopic, h.pendingInputsSnapshot)
 		h.pendingTopic.Mark()
 	}
+	h.batchContext, h.stopBatches = context.WithCancel(context.Background())
 	return h, nil
 }
 
 func (h *Handler) Close() error {
+	if h.stopBatches != nil {
+		h.stopBatches()
+	}
 	h.closePendingQuestions()
+	if h.sessionTopic != nil {
+		defer h.sessionTopic.Close()
+	}
 	if h.pendingTopic != nil {
 		defer h.pendingTopic.Close()
 	}

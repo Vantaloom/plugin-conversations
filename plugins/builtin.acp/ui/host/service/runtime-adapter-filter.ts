@@ -31,7 +31,7 @@ export function filterRuntimesByEnabledAdapters(
     // Only filter if the remote node's own kernelPlugins snapshot explicitly marks an adapter disabled.
     const remotePlugins = ctx.plugins.forNode?.(cleanNode)?.kernelPlugins?.() ?? []
     if (remotePlugins.length === 0) return raw
-    const remoteMap = new Map(remotePlugins.map((p) => [p.id, p.wanted]))
+    const remoteMap = new Map(remotePlugins.map((p) => [p.id, (p.enabled ?? p.wanted) && !p.problem && !p.offNeeds?.length]))
     const offRemote = [...remoteMap.entries()]
       .filter(([, wanted]) => !wanted)
       .map(([id]) => id)

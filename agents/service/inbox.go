@@ -299,6 +299,9 @@ func (h *Handler) inboxForUserTurn(ctx context.Context, req *acphostv1.StartTurn
 	delete(h.inbox.interrupted, convID)
 	h.inbox.lastReq[convID] = req.CloneVT()
 	h.inbox.mu.Unlock()
+	if h.paused(convID) {
+		h.setPaused(convID, false)
+	}
 	reader := h.commandReader(convID, req.GetRuntimeId())
 	if reader.inboxCommandName(req.GetPromptText()) != "" {
 		return req
@@ -334,7 +337,7 @@ func (s *managedACPSession) handleInboxTake(ctx context.Context, raw json.RawMes
 		closed = ts.inboxClosed || s.handingOverHistory
 	}
 	s.mu.Unlock()
-	if ts == nil || closed {
+	if ts == nil || closed || s.host.paused(s.conversationID) {
 		return acp.InboxTakeResult{}, nil
 	}
 	fired := s.host.firedIDs(s.conversationID)

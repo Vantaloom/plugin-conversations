@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -248,4 +249,58 @@ func TestL99CrossAcpRemoteToolsOfficialInstructionsAndRemoteSubagent(t *testing.
 	if !strings.Contains(remSubRes.Msg.GetContentText(), "verified on node-gpu-1") {
 		t.Fatalf("expected remote sub-agent report in output, got: %s", remSubRes.Msg.GetContentText())
 	}
+	t.Run("managed batch over MCP", func(t *testing.T) {
+		const parent = "conv-cc-official"
+		if err := host.registerManaged(parent, "example"); err != nil {
+			t.Fatal(err)
+		}
+		started := make(chan string, 8)
+		remoteHost.onStartTurn = func(_ context.Context, q *acphostv1.StartTurnRequest) {
+			started <- q.ConversationId
+		}
+		tc := acp.ToolCallContext{ServerID: acpCC.ServerID, ConversationID: parent, ToolCallID: "call"}
+		host.setMountScope(tc.ServerID, mountScope{batchPrefix: "example", crossAgentOnly: true, hasRemoteMachines: true, noHostSubagents: true})
+		tools, err := invoker.ListTools(ctx, tc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, tool := range tools {
+			names = append(names, tool.Name)
+		}
+		if !slices.Contains(names, "example_dispatch") || slices.Contains(names, remoteSubagentToolName) {
+			t.Fatal("inconsistent dispatch tools", names)
+		}
+		session := &managedACPSession{host: host, conversationID: parent, mcpServerID: tc.ServerID, activeTurn: &turnState{
+			reqSnap:   &acphostv1.StartTurnRequest{ConversationId: parent},
+			openTools: map[string]*trackedToolEvent{"call": {eventID: "dispatch-event"}},
+		}}
+		host.sessMu.Lock()
+		host.sessions[parent] = session
+		host.sessMu.Unlock()
+		defer func() { host.sessMu.Lock(); delete(host.sessions, parent); host.sessMu.Unlock() }()
+		tasks := make([]acp.SubagentRunParams, 8)
+		for i := range tasks {
+			tasks[i].Prompt = "review"
+		}
+		data, _ := json.Marshal(batchInput{Machine: "node-gpu-1", Tasks: tasks})
+		reply, err := invoker.CallTool(ctx, tc, "example_dispatch", data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(reply.Content[0].Text, "Do not poll or resend") {
+			t.Fatal("missing guidance")
+		}
+		timeout := time.After(5 * time.Second)
+		for range tasks {
+			select {
+			case id := <-started:
+				if rec := host.subagents.get(id); rec == nil || rec.parentEventID != "dispatch-event" || rec.waiter != nil {
+					t.Fatal("lost dispatch relation")
+				}
+			case <-timeout:
+				t.Fatal("missing child", reply.Content[0].Text)
+			}
+		}
+	})
 }

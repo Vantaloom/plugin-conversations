@@ -20,7 +20,12 @@ func wakesAfterUserStop(source string) bool {
 	return source == "subagent-report" || source == "subagent-mail"
 }
 
-func (h *Handler) noteUserStop(convID string) { h.holdWakes(convID) }
+func (h *Handler) noteUserStop(convID string) {
+	h.holdWakes(convID)
+	if h.isManaged(convID) {
+		h.setPaused(convID, true)
+	}
+}
 
 func (h *Handler) holdWakes(convID string) {
 	h.inbox.mu.Lock()
@@ -29,7 +34,7 @@ func (h *Handler) holdWakes(convID string) {
 }
 
 func (h *Handler) afterTurnSettled(convID string, template *acphostv1.StartTurnRequest) bool {
-	if !inboxEligible(convID) || h.convClient == nil {
+	if !inboxEligible(convID) || h.convClient == nil || h.paused(convID) {
 		return false
 	}
 	h.inbox.mu.Lock()
@@ -135,6 +140,9 @@ func (h *Handler) readInbox(ctx context.Context, convID string) ([]*conversation
 }
 
 func (h *Handler) startTurnFromInbox(convID string, ids []string) error {
+	if h.paused(convID) {
+		return errors.New("automatic wake paused")
+	}
 	if h.conversationClosed(convID) {
 		return errConversationClosed
 	}
@@ -255,6 +263,7 @@ func (h *Handler) WakeConversation(ctx context.Context, req *connect.Request[acp
 		Meta:           &commonv1.CommandMeta{TargetNodeId: "local"},
 		ConversationId: convID,
 		Item: &conversationsv1.QueuedPromptItem{
+			Id:          req.Msg.GetMessageId(),
 			Kind:        inboxKindNotice,
 			Content:     text,
 			Source:      strings.TrimSpace(req.Msg.GetSource()),
@@ -264,18 +273,39 @@ func (h *Handler) WakeConversation(ctx context.Context, req *connect.Request[acp
 	if err != nil {
 		return nil, err
 	}
+	if req.Msg.GetMessageId() != "" {
+		if req.Msg.Source == "subagent-report" && req.Msg.SenderConversationId != "" {
+			if err := h.recordManagedReport(req.Msg); err != nil {
+				return nil, err
+			}
+		}
+		h.markManaged()
+		present := false
+		for _, item := range res.Msg.GetQueued() {
+			if item.Id == res.Msg.GetItem().GetId() {
+				present = true
+				break
+			}
+		}
+		if !present {
+			return connect.NewResponse(&acphostv1.WakeConversationResponse{MessageId: req.Msg.MessageId, Delivery: "received"}), nil
+		}
+	}
+	if h.paused(convID) {
+		return connect.NewResponse(&acphostv1.WakeConversationResponse{MessageId: req.Msg.MessageId, Delivery: "held"}), nil
+	}
 	if req.Msg.GetHold() {
 		delivery := "held"
 		if h.conversationBusy(convID) {
 			delivery = "next_step"
 		}
-		return connect.NewResponse(&acphostv1.WakeConversationResponse{Delivery: delivery}), nil
+		return connect.NewResponse(&acphostv1.WakeConversationResponse{MessageId: req.Msg.MessageId, Delivery: delivery}), nil
 	}
-	delivery, err := h.dispatchIdleInbox(convID, []string{res.Msg.GetItem().GetId()}, wakesAfterUserStop(req.Msg.GetSource()))
+	delivery, err := h.dispatchIdleInbox(convID, []string{res.Msg.GetItem().GetId()}, !h.isManaged(convID) && wakesAfterUserStop(req.Msg.GetSource()))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf("wake: could not start a turn: %w", err))
 	}
-	return connect.NewResponse(&acphostv1.WakeConversationResponse{Delivery: delivery}), nil
+	return connect.NewResponse(&acphostv1.WakeConversationResponse{MessageId: req.Msg.MessageId, Delivery: delivery}), nil
 }
 
 func (h *Handler) dispatchIdleInbox(convID string, ids []string, overrideStop bool) (string, error) {

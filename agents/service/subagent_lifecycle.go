@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -42,13 +44,15 @@ type turnReply struct {
 type subagentRec struct {
 	childID, childNode, parentID, parentNode, parentEventID, name string
 
-	status            string
-	finishCalled      bool
-	finishResult      string
-	stopNote          string
-	stoppedByCaller   bool
-	waiter            chan subagentOutcome
-	remoteWatchCancel context.CancelFunc
+	status             string
+	finishCalled       bool
+	finishResult       string
+	lastOutcome        subagentOutcome
+	stopNote           string
+	stoppedByCaller    bool
+	lastReportSequence uint64
+	waiter             chan subagentOutcome
+	remoteWatchCancel  context.CancelFunc
 }
 
 type subagentRegistry struct {
@@ -110,9 +114,16 @@ func (h *Handler) transition(rec *subagentRec, status string) {
 	h.subagents.mu.Lock()
 	changed := rec.status != status
 	rec.status = status
+	if status == subagentRunning {
+		rec.lastOutcome = subagentOutcome{}
+	}
 	childNode := rec.childNode
 	h.subagents.mu.Unlock()
 	if changed {
+		if err := h.rememberChild(rec); err != nil {
+			log.Print("[acp-host] cannot persist child status")
+		}
+		h.markManaged()
 		h.setSubagentStatusOnNode(childNode, rec.childID, status)
 	}
 }
@@ -273,30 +284,43 @@ func (h *Handler) callerTurnCancelled(convID string) {
 func (h *Handler) stopSubagent(rec *subagentRec, note string) error {
 	selfID := h.env.EffectiveNodeID()
 	h.subagents.mu.Lock()
-	rec.stoppedByCaller = true
 	status := rec.status
 	childNode := rec.childNode
-	if rec.remoteWatchCancel != nil {
-		rec.remoteWatchCancel()
-		rec.remoteWatchCancel = nil
+	remote := childNode != "" && !node.IsLocal(childNode, selfID)
+	if !remote && !subagentEnded(status) {
+		rec.stoppedByCaller = true
 	}
 	h.subagents.mu.Unlock()
 	if subagentEnded(status) {
 		return nil
 	}
-	if childNode != "" && !node.IsLocal(childNode, selfID) {
+	if remote {
 		rHost := h.remoteHostFor(childNode)
-		var cancelErr error
-		if rHost != nil {
-			cCtx, cancel := context.WithTimeout(node.WithTargetNode(context.Background(), childNode), 5*time.Second)
-			_, cancelErr = rHost.CancelTurn(cCtx, connect.NewRequest(&acphostv1.CancelTurnRequest{
-				Meta:           &commonv1.CommandMeta{TargetNodeId: childNode},
-				ConversationId: rec.childID,
-			}))
-			cancel()
+		if rHost == nil {
+			return fmt.Errorf("remote host unavailable for %s", childNode)
 		}
+		cCtx, cancel := context.WithTimeout(node.WithTargetNode(context.Background(), childNode), 5*time.Second)
+		reply, cancelErr := rHost.CancelTurn(cCtx, connect.NewRequest(&acphostv1.CancelTurnRequest{
+			Meta:           &commonv1.CommandMeta{TargetNodeId: childNode},
+			ConversationId: rec.childID,
+		}))
+		cancel()
+		if cancelErr != nil {
+			return cancelErr
+		}
+		h.subagents.mu.Lock()
+		if subagentEnded(rec.status) {
+			h.subagents.mu.Unlock()
+			return nil
+		}
+		if reply == nil || !reply.Msg.GetCancelled() {
+			h.subagents.mu.Unlock()
+			return errors.New("remote cancellation unconfirmed")
+		}
+		rec.stoppedByCaller = true
+		h.subagents.mu.Unlock()
 		h.endSubagent(rec, subagentOutcome{status: subagentStopped, note: note})
-		return cancelErr
+		return nil
 	}
 	if status == subagentWaiting || !h.conversationBusy(rec.childID) {
 		h.endSubagent(rec, subagentOutcome{status: subagentStopped, note: note})
@@ -342,6 +366,7 @@ func (h *Handler) endSubagent(rec *subagentRec, out subagentOutcome) {
 		rec.remoteWatchCancel = nil
 	}
 	childNode := rec.childNode
+	rec.lastOutcome = out
 	byCaller := rec.stoppedByCaller
 	rec.stoppedByCaller = false
 	h.subagents.mu.Unlock()
@@ -375,7 +400,9 @@ func (h *Handler) deliverSubagentEnd(rec *subagentRec, out subagentOutcome, byCa
 	if byCaller {
 		return
 	}
-	_, _ = h.mailAgentOnNode(parentNode, rec.parentID, "subagent-report", rec.name, subagentNotification(rec.name, out))
+	if _, err := h.trackedMail(rec.childID, parentNode, rec.parentID, "subagent-report", rec.name, subagentNotification(rec.name, out)); err != nil {
+		log.Print("[acp-host] subagent report delivery unconfirmed")
+	}
 }
 
 func subagentNotification(name string, out subagentOutcome) string {
@@ -402,9 +429,13 @@ func (h *Handler) mailAgent(convID, source, from, text string) (string, error) {
 }
 
 func (h *Handler) mailAgentOnNode(targetNode, convID, source, from, text string) (string, error) {
+	return h.sendMail(targetNode, convID, source, from, text, "", "", 0)
+}
+
+func (h *Handler) sendMail(targetNode, convID, source, from, text, id, sender string, sequence uint64) (string, error) {
 	selfID := h.env.EffectiveNodeID()
 	if strings.TrimSpace(targetNode) == "" || node.IsLocal(targetNode, selfID) {
-		res, err := h.WakeConversation(context.Background(), connect.NewRequest(&acphostv1.WakeConversationRequest{
+		res, err := h.WakeConversation(context.Background(), connect.NewRequest(&acphostv1.WakeConversationRequest{MessageId: id, SenderConversationId: sender, SenderSequence: sequence,
 			Meta:           &commonv1.CommandMeta{TargetNodeId: "local"},
 			ConversationId: convID,
 			Source:         source,
@@ -423,7 +454,7 @@ func (h *Handler) mailAgentOnNode(targetNode, convID, source, from, text string)
 	}
 	ctx, cancel := context.WithTimeout(node.WithTargetNode(context.Background(), cleanNode), 10*time.Second)
 	defer cancel()
-	res, err := rHost.WakeConversation(ctx, connect.NewRequest(&acphostv1.WakeConversationRequest{
+	res, err := rHost.WakeConversation(ctx, connect.NewRequest(&acphostv1.WakeConversationRequest{MessageId: id, SenderConversationId: sender, SenderSequence: sequence,
 		Meta:           &commonv1.CommandMeta{TargetNodeId: cleanNode},
 		ConversationId: convID,
 		Source:         source,
