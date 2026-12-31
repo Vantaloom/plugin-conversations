@@ -90,6 +90,38 @@ test("断线后丢弃在途响应和离线错误，重连后立即读取同一�
   assert.equal(attempts, 3)
 })
 
+test("本机连接始终在线，只有远端恢复时已打开的交付物立即重读", async () => {
+  let online = false
+  let reads = 0
+  const env = {
+    isLiveV3: () => true,
+    rpc: () => ({
+      getArtifact: async () => {
+        reads++
+        if (!online) throw new Error("target remote machine is offline")
+        return { text: "recovered" }
+      },
+      listArtifacts: async () => ({ items: [] }),
+    }),
+    emitAll: () => {},
+    notifyError: () => {},
+  } as unknown as ConversationServiceEnv
+  const states = new Map([["shared", { record: { machine: "peer" } } as LiveConvState]])
+  const client = new ArtifactBlobClient(env, states)
+  const read = () => client.artifactContent("report", "shared")
+  read()
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.match(read().error ?? "", /offline/)
+  online = true
+  await client.refreshArtifacts("other")
+  assert.match(read().error ?? "", /offline/)
+  await client.refreshArtifacts("peer")
+  assert.ok(read().loading)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal(read().text, "recovered")
+  assert.equal(reads, 2)
+})
+
 test("同一会话按读取它的节点定位，历史创建方的机器 ID 不改变监看、重连和交付物路由", async () => {
   const oldId = "0123456789abcdef0123456789abcdef"
   const item = create(ConversationItemSchema, { id: "shared", title: "Report", nodeId: oldId })

@@ -29,6 +29,7 @@ const ARTIFACT_RETRY_COOLDOWN_MS = 5000
 
 interface CachedArtifactContent extends ArtifactContentState {
   failedAt?: number
+  failedNodeId?: string
   /** 读的是哪一版（产物更新时间）：新版本来了就重读。 */
   updatedAt: number
 }
@@ -143,6 +144,13 @@ export class ArtifactBlobClient {
       // Only mark bootstrapped AFTER RPC succeeds so transient errors never permanently lock empty state!
       this.bootstrappedNodes.add(cleanNode)
       this.failedAtByNode.delete(cleanNode)
+      // 只重连对端时本机连接没有重置。列表请求成功即唤醒该节点上读取失败的标签。
+      for (const [id, content] of this.contentCache) {
+        if (content.failedNodeId === cleanNode) this.dropContent(id)
+      }
+      for (const id of this.failedAtByConversation.keys()) {
+        if (this.resolveConversationNodeId(id) === cleanNode) this.failedAtByConversation.delete(id)
+      }
       this.env.emitAll()
     } catch (err) {
       if (epoch !== this.connectionEpoch) return
@@ -273,7 +281,7 @@ export class ArtifactBlobClient {
         if (this.contentCache.get(artifactId) !== pending) return
         // NEVER cache { text: "" } on RPC error! Store explicit error + retry cooldown instead.
         const errMsg = formatRpcError(err)
-        this.contentCache.set(artifactId, { loading: false, error: errMsg, failedAt: Date.now(), updatedAt })
+        this.contentCache.set(artifactId, { loading: false, error: errMsg, failedAt: Date.now(), failedNodeId: nodeId, updatedAt })
         this.env.notifyError(errMsg)
         this.env.emitAll()
       })
