@@ -249,6 +249,9 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 				s.workspaceRoot,
 				s.workspaceRoots,
 			)
+			if prefix := s.mountScope.batchPrefix; prefix != "" && harness.UnwrapToolNameWithProfile(profile, assim.OriginTool) == prefix+"_dispatch" {
+				assim.FlowKind = "subagent"
+			}
 			evID := fmt.Sprintf("tc-%s-%d-%s", roundTag, seq, sanitizePathToken(u.ToolCallID))
 			status := mapACPStatusToFlow(u.Status)
 			storedInput := rawInStr
@@ -332,6 +335,9 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 			s.workspaceRoot,
 			s.workspaceRoots,
 		)
+		if prefix := s.mountScope.batchPrefix; prefix != "" && harness.UnwrapToolNameWithProfile(profile, prevTool) == prefix+"_dispatch" {
+			assim.FlowKind = "subagent"
+		}
 		if assim.Title != "" && (u.HasTitle || rawInStr != "" || existing.title == "" || existing.title == u.ToolCallID) {
 			existing.title = assim.Title
 		}

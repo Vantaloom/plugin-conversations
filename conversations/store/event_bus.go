@@ -22,12 +22,13 @@ import (
 
 // convEntry holds the always-in-memory lightweight header of a conversation (zero open FDs when cold).
 type convEntry struct {
-	mu      sync.RWMutex
-	dir     string
-	header  *conversationsv1.ConversationItem
-	queued  []*conversationsv1.QueuedPromptItem
-	arts    []*conversationsv1.ConversationArtifactItem
-	deleted bool
+	receipts map[string]string
+	mu       sync.RWMutex
+	dir      string
+	header   *conversationsv1.ConversationItem
+	queued   []*conversationsv1.QueuedPromptItem
+	arts     []*conversationsv1.ConversationArtifactItem
+	deleted  bool
 	// pendingBy: which sources (acp-host, harness…) are waiting on the user here; header.PendingApproval is "any" (R9).
 	// In memory only: a restart ends every turn and approval, and the next update from any source settles the flag.
 	pendingBy map[string]bool

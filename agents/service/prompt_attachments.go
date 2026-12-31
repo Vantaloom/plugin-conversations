@@ -40,6 +40,10 @@ func (s *managedACPSession) promptAttachments(atts []*acphostv1.PromptAttachment
 		if l := strings.TrimSpace(a.GetLabel()); l != "" {
 			label = "[" + l + "] "
 		}
+		if s.mountScope.textOnly {
+			lines = append(lines, fmt.Sprintf("- %s%q (%s) at %s", label, a.GetName(), a.GetMimeType(), a.GetPath()))
+			continue
+		}
 		if strings.HasPrefix(a.GetMimeType(), "image/") {
 			size := ""
 			if a.GetWidth() > 0 {

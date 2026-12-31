@@ -95,6 +95,9 @@ func (m *harnessMCPInvoker) CallTool(ctx context.Context, tc acp.ToolCallContext
 	if scope.omit[name] {
 		return acp.ToolCallResult{}, fmt.Errorf("tool %q is not mounted for this agent (it has its own tool for this)", name)
 	}
+	if scope.batchPrefix != "" && strings.HasPrefix(name, scope.batchPrefix+"_") {
+		return m.host.invokeBatch(ctx, tc, strings.TrimPrefix(name, scope.batchPrefix+"_"), args)
+	}
 	if view := m.host.mcpViewOf(tc.ConversationID); view != nil {
 		if t := view.byName[name]; t != nil {
 			return m.host.callInstalledTool(ctx, tc, t, args)

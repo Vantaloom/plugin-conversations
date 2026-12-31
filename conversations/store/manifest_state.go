@@ -220,10 +220,11 @@ func readManifestDirWithNode(convDir, selfNodeID string) (*convEntry, error) {
 	}
 
 	return &convEntry{
-		dir:    convDir,
-		header: hdr,
-		queued: queued,
-		arts:   arts,
+		dir:      convDir,
+		header:   hdr,
+		queued:   queued,
+		receipts: dm.Receipts,
+		arts:     arts,
 	}, nil
 }
 
@@ -303,6 +304,7 @@ func writeManifestWithModeLocked(ce *convEntry, syncDisk bool, initialCreate boo
 			TemporarySinceMs:     h.GetTemporarySinceUnixMs(),
 			CleanupError:         h.GetTemporaryCleanupError(),
 		},
+		Receipts:  ce.receipts,
 		Queued:    make([]diskQueuedItem, 0, len(ce.queued)),
 		Artifacts: make([]diskArtifactItem, 0, len(ce.arts)),
 	}

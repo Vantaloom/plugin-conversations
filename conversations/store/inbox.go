@@ -114,7 +114,22 @@ func (e *Engine) AppendQueuedPrompt(convID string, item *conversationsv1.QueuedP
 		Source:          strings.TrimSpace(item.GetSource()),
 		SourceLabel:     strings.TrimSpace(item.GetSourceLabel()),
 	}
+	// Receipts live in the same manifest as the queue, even after a take.
+	ce := e.lookupEntry(convID)
+	if ce == nil {
+		return nil, 0, nil, ErrConversationNotFound
+	}
 	qRev, snap, err := e.mutateQueue(convID, func(q []*conversationsv1.QueuedPromptItem) ([]*conversationsv1.QueuedPromptItem, bool, error) {
+		if id := item.GetId(); kind == QueuedKindNotice && strings.HasPrefix(id, "mail-") && len(id) <= 100 {
+			if prior, ok := ce.receipts[id]; ok {
+				added.Id = prior
+				return q, false, nil
+			}
+			if ce.receipts == nil {
+				ce.receipts = map[string]string{}
+			}
+			ce.receipts[id] = added.Id
+		}
 		return append(slices.Clone(q), added), true, nil
 	})
 	if err != nil {

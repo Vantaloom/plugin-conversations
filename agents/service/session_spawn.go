@@ -74,7 +74,11 @@ func (h *Handler) spawnManagedSession(
 		}
 		return nil, err
 	}
-	unbindMCP := unbindBinding
+	binding := &directBinding{}
+	unbindMCP := func() {
+		binding.close()
+		unbindBinding()
+	}
 
 	rtDir := filepath.Join(h.dataDir, "acp-runtimes", sanitizePathToken(convID))
 	if err := os.MkdirAll(rtDir, 0o700); err != nil {
@@ -100,7 +104,7 @@ func (h *Handler) spawnManagedSession(
 	var deeplinkHandoff string
 	// Record exactly the configuration handed to the process, even if the user
 	// saves another edit while we are preparing its models or history.
-	plan, priorRounds, activeAlias, baseRtID, err := h.prepareLaunchPlan(ctx, rtDir, staticContract, req, ovState, httpSpec, includeHistory, sub, &deeplinkHandoff)
+	plan, priorRounds, activeAlias, baseRtID, err := h.prepareLaunchPlan(ctx, rtDir, staticContract, req, ovState, httpSpec, includeHistory, sub, &deeplinkHandoff, binding)
 	if err != nil {
 		unbindMCP()
 		if unboundCleanupDir != "" {
@@ -120,6 +124,8 @@ func (h *Handler) spawnManagedSession(
 	isBuiltin := h.isBuiltinAgent(ctx, baseRtID)
 	mountID := acpSpec.ServerID
 	scope := mountScope{
+		batchPrefix:       binding.prefix,
+		textOnly:          binding.textOnly,
 		contextGuardian:   h.acceptsContextGuardian(ctx, baseRtID),
 		official:          plan.GetEffectiveTrackMode() == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_OFFICIAL_SUBSCRIPTION,
 		crossAgentOnly:    plan.GetCrossAgentToolsOnly(),

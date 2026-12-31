@@ -231,7 +231,10 @@ func (s *managedACPSession) handleAgentMessage(ctx context.Context, raw json.Raw
 			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: `a sub-agent can only message its caller: to = "parent"`}
 		}
 		body := fmt.Sprintf("<message from=%q>\n%s\n</message>\nReply with send_message (to: %q) if it needs an answer.", self.name, text, self.name)
-		delivery, err := h.mailAgentOnNode(self.parentNode, self.parentID, "subagent-mail", self.name, body)
+		if h.isManaged(self.childID) {
+			body = fmt.Sprintf("<message from=%q>\n%s\n</message>\nIf a decision is needed, reply via the batch management tool to %q.", self.name, text, self.childID)
+		}
+		delivery, err := h.trackedMail(self.childID, self.parentNode, self.parentID, "subagent-mail", self.name, body)
 		if err != nil {
 			return nil, &acp.RPCError{Code: acp.CodeInternalError, Message: "deliver to the caller: " + err.Error()}
 		}
@@ -260,7 +263,10 @@ func (h *Handler) messageChild(child *subagentRec, text string) (string, error) 
 		h.inbox.mu.Unlock()
 	}
 	body := fmt.Sprintf("<message from=\"parent\">\n%s\n</message>\nAnswer with send_message (to: \"parent\"); when your work is complete again, call finish_subagent.", text)
-	return h.mailAgentOnNode(childNode, child.childID, "agent-mail", "主代理", body)
+	if h.isManaged(child.parentID) {
+		body = fmt.Sprintf("<message from=\"parent\">\n%s\n</message>\nUse the mounted report tool for blockers or the final result.", text)
+	}
+	return h.trackedMail(child.parentID, childNode, child.childID, "agent-mail", "主代理", body)
 }
 
 func (s *managedACPSession) handleSubagentStop(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -298,7 +304,7 @@ func (h *Handler) findChild(ctx context.Context, parentID, name string) (*subage
 		}
 		return nil
 	}
-	if rec := match(h.subagents.children(parentID)); rec != nil {
+	if rec := match(h.managedChildren(parentID)); rec != nil {
 		return rec, nil
 	}
 	if h.convClient != nil {
@@ -383,6 +389,9 @@ func (h *Handler) expectWait(convID, reason string, d time.Duration) {
 }
 
 func (h *Handler) armWatchdog(convID string, pending []string) {
+	if h.isManaged(convID) {
+		return
+	}
 	h.watchdog.mu.Lock()
 	defer h.watchdog.mu.Unlock()
 	if h.watchdog.watch == nil {

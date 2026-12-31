@@ -1,0 +1,78 @@
+package service
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"sync"
+	"testing"
+	acphost "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
+)
+
+func TestManagedRestartAndOutOfOrderReport(t *testing.T) {
+	h := newLifecycleHandler(nil)
+	h.dataDir = t.TempDir()
+	if err := h.registerManaged("parent", "provider"); err != nil {
+		t.Fatal(err)
+	}
+	rec := &subagentRec{childID: "child", parentID: "parent", childNode: "remote", parentEventID: "batch", status: subagentRunning}
+	h.subagents.put(rec)
+	if err := h.rememberChild(rec); err != nil {
+		t.Fatal(err)
+	}
+	h.noteUserStop("parent")
+	for _, seq := range []uint64{2, 1} {
+		outcome := subagentOutcome{status: subagentFinished, report: "done"}
+		if seq == 1 {
+			outcome.status = subagentFailed
+		}
+		err := h.recordManagedReport(&acphost.WakeConversationRequest{ConversationId: "parent", SenderConversationId: "child", SenderSequence: seq, Text: subagentNotification("child", outcome)})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if h.childSnapshot(rec).Report != "done" {
+		t.Fatal("late report replaced the result")
+	}
+	reboot := newLifecycleHandler(nil)
+	reboot.dataDir = h.dataDir
+	children := reboot.managedChildren("parent")
+	if len(children) != 1 || children[0].childNode != "remote" || children[0].status != subagentFinished || !reboot.paused("parent") {
+		t.Fatal("lost parent state")
+	}
+}
+
+func TestBatchOrderAndParallelism(t *testing.T) {
+	h := newLifecycleHandler(nil)
+	ready := make(chan struct{})
+	var mu sync.Mutex
+	var order []int
+	var jobs []batchJob
+	for i := range 8 {
+		jobs = append(jobs, batchJob{"child", func(ctx context.Context) (any, error) {
+			select {
+			case <-ready:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			order = append(order, i)
+			return "next_step", nil
+		}})
+	}
+	jobs = append(jobs, batchJob{"other", func(context.Context) (any, error) { close(ready); return "held", nil }})
+	reply, err := h.runBatch(t.Context(), "parent", "batch", jobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data struct{ Items []batchItem }
+	if json.Unmarshal([]byte(reply.Content[0].Text), &data) != nil || len(data.Items) != 9 || data.Items[8].State != "held" {
+		t.Fatal("missing receipts")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Equal(order, []int{0, 1, 2, 3, 4, 5, 6, 7}) {
+		t.Fatal(order)
+	}
+}

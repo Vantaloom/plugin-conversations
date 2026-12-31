@@ -43,6 +43,8 @@ func (v *mcpToolView) effectiveFingerprint(scope mountScope) string {
 
 // mountScope is what one MCP bridge binding (one agent process) may list.
 type mountScope struct {
+	batchPrefix       string
+	textOnly          bool
 	contextGuardian   bool // acceptsContextGuardian
 	none              bool // nothing at all (an unbound mount)
 	crossAgentOnly    bool // harness tools marked cross_agent + installed-server tools; no work tools
@@ -54,7 +56,7 @@ type mountScope struct {
 }
 
 func mountScopeToolsChanged(a, b mountScope) bool {
-	if a.contextGuardian != b.contextGuardian || a.none != b.none || a.crossAgentOnly != b.crossAgentOnly || a.official != b.official || a.noHostSubagents != b.noHostSubagents {
+	if a.textOnly != b.textOnly || a.batchPrefix != b.batchPrefix || a.contextGuardian != b.contextGuardian || a.none != b.none || a.crossAgentOnly != b.crossAgentOnly || a.official != b.official || a.noHostSubagents != b.noHostSubagents {
 		return true
 	}
 	if (a.hasRemoteMachines && a.needsRemoteBackfill()) != (b.hasRemoteMachines && b.needsRemoteBackfill()) {
@@ -175,6 +177,9 @@ func (m *harnessMCPInvoker) listMountTools(ctx context.Context, tc acp.ToolCallC
 		return nil, err
 	}
 	out := []acp.ToolSpec{}
+	if scope.batchPrefix != "" {
+		out = batchTools(scope.batchPrefix, disabled, m.host.ensureSubagentRec(ctx, tc.ConversationID) != nil)
+	}
 	if m.host.harnessClient != nil {
 		res, err := m.host.harnessClient.ListCapabilityTools(ctx, connect.NewRequest(&harnessv1.ListCapabilityToolsRequest{
 			ConversationId: tc.ConversationID,

@@ -81,7 +81,7 @@ func (s mountScope) offers(td *harnessv1.CapabilityToolDescriptor) bool {
 		case "vantaloom_remote_process_kill":
 			return !s.offersCanonicalWorkTool("vantaloom_process_kill")
 		case "vantaloom_remote_subagent":
-			return s.official || s.noHostSubagents
+			return s.batchPrefix == "" && (s.official || s.noHostSubagents)
 		default:
 			return s.needsRemoteBackfill()
 		}

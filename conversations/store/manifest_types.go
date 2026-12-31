@@ -17,6 +17,7 @@ import (
 
 type DiskManifest struct {
 	Conversation *diskConvHeader    `json:"conversation"`
+	Receipts     map[string]string  `json:"receipts,omitempty"`
 	Queued       []diskQueuedItem   `json:"queued,omitempty"`
 	Artifacts    []diskArtifactItem `json:"artifacts,omitempty"`
 }

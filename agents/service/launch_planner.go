@@ -31,6 +31,7 @@ func (h *Handler) prepareLaunchPlan(
 	includeHistory bool,
 	sub conversationLaunch,
 	deeplinkOut *string,
+	bindings ...*directBinding,
 ) (*acphostv1.AcpLaunchPlan, []*acphostv1.CanonicalRound, string, string, error) {
 	selfNodeID := h.env.EffectiveNodeID()
 	roots, remoteMounts, remoteNodes := node.PartitionWorkspaces(req.GetWorkspaceRoots(), req.GetRemoteWorkspaces(), selfNodeID)
@@ -136,6 +137,26 @@ func (h *Handler) prepareLaunchPlan(
 		outboundProxyURL, pErr = h.resolveOutboundProxyURL(ctx, ovProto.GetProxyId())
 		if pErr != nil {
 			return nil, nil, activeAlias, baseRtID, pErr
+		}
+	}
+
+	if requestedTrack == acphostv1.AgentTrackMode_AGENT_TRACK_MODE_DIRECT_ENDPOINT && ovProto != nil {
+		if provider := ovProto.ExtraEnv[policyEnv]; provider != "" {
+			if len(bindings) == 0 || directKey == "" || len(directHeaders) != 0 {
+				return nil, nil, activeAlias, baseRtID, errors.New("托管直连需要已配置的会话和专属密钥，禁止额外请求头")
+			}
+			binding := bindings[0]
+			if err := h.openDirect(ctx, binding, req.GetConversationId(), provider, baseRtID, directURL, directKey, outboundProxyURL); err != nil {
+				return nil, nil, activeAlias, baseRtID, err
+			}
+			binding.runtime = rtID
+			directURL, directKey = binding.url, binding.localKey
+			outboundProxyURL = "direct"
+			ovProto.DirectBaseUrl = directURL
+			ovProto.ExtraEnv["VTL_ACP_DIRECT_OPERATIONS"] = strings.Join([]string{
+				fmt.Sprintf("text-only=%t", binding.textOnly),
+				fmt.Sprintf("native-search=%t", binding.nativeSearch),
+			}, ",")
 		}
 	}
 

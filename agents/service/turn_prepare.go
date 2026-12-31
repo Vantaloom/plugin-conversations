@@ -373,6 +373,7 @@ func (h *Handler) CancelTurn(
 	delete(h.launchCancels, convID)
 	h.sessMu.Unlock()
 
+	h.noteUserStop(convID)
 	cancelled := h.stopStartingTurns(convID)
 	if inflight != nil {
 		inflight.cancel()
@@ -389,7 +390,6 @@ func (h *Handler) CancelTurn(
 	if sess != nil && sess.stopTaskModeEval() {
 		cancelled = true
 	}
-	h.noteUserStop(convID)
 	if cancelled {
 		h.stopForegroundCommands(convID)
 		h.setConversationRunning(convID, false, false)

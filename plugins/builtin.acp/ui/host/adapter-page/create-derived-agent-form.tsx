@@ -1,4 +1,5 @@
 import * as React from "react"
+import { useWorkbench } from "@vantaloom/workbench-kernel"
 import { UploadIcon } from "lucide-react"
 
 import { Button } from "@vantaloom/ui/components/button"
@@ -52,6 +53,19 @@ export function CreateDerivedAgentForm({
   const proxySnap = useNetworkProxySnapshot()
   const brandIconPresetKeys = useBrandIconPresetKeys()
 
+  const ctx = useWorkbench()
+  const manager = ctx.plugins.forNode(service?.nodeId ?? "local")
+  const plugins = React.useSyncExternalStore(manager.subscribe, manager.kernelPlugins, manager.kernelPlugins)
+  const availability = React.useSyncExternalStore(manager.subscribe, manager.kernelAvailability, manager.kernelAvailability)
+  const profiles = supportsDirect && availability === "ready" ? plugins.flatMap((plugin) => {
+    if (!plugin.enabled || !plugin.provides.includes("acp.direct." + plugin.id) || plugin.problem || plugin.offNeeds?.length || !plugin.id.startsWith("official.")) return []
+    return (plugin.contributions ?? []).filter((entry) =>
+      entry.point === "acp.direct." + (runtime?.baseRuntimeId || runtimeId) &&
+      entry.protocol === 1 && entry.operations.includes("responses") && entry.id.startsWith("https://")
+    ).map((entry) => ({ value: plugin.id, label: entry.label, endpoint: entry.id }))
+  }) : []
+  const [provider, setProvider] = React.useState("")
+  const profile = profiles.find((item) => item.value === provider)
   const [spinoffName, setSpinoffName] = React.useState("")
   const [spinoffTrack, setSpinoffTrack] = React.useState<AcpTrackMode>(defaultTrack)
   const [spinoffAlias, setSpinoffAlias] = React.useState("")
@@ -87,7 +101,7 @@ export function CreateDerivedAgentForm({
   }
 
   const handleCreateDerivedProfile = async () => {
-    if (!service || !spinoffName.trim() || submittingRef.current) return
+    if (!service || !spinoffName.trim() || submittingRef.current || (provider && (!profile || !spinoffDirectKey.trim()))) return
     submittingRef.current = true
     const baseId = runtime?.baseRuntimeId || runtimeId
     const slug = `${baseId}--${Date.now().toString(36)}`
@@ -102,7 +116,8 @@ export function CreateDerivedAgentForm({
         launchAlias: isBuiltinBase ? "" : spinoffAlias.trim(),
         proxyId: spinoffProxyId === "default" ? "" : spinoffProxyId,
         preserveNativeToolsInGateway: nativeLocked ? true : spinoffPreserveNative,
-        directBaseUrl: spinoffTrack === "direct" ? spinoffDirectUrl.trim() : "",
+        extraEnv: profile ? { VTL_ACP_DIRECT_POLICY: provider } : undefined,
+        directBaseUrl: profile?.endpoint ?? (spinoffTrack === "direct" ? spinoffDirectUrl.trim() : ""),
         directApiKey:
           spinoffTrack === "direct" && spinoffDirectKey.trim()
             ? spinoffDirectKey.trim()
@@ -110,6 +125,14 @@ export function CreateDerivedAgentForm({
         iconKey: spinoffIconKey,
         customIconUrl: spinoffCustomIcon.trim(),
       })
+      if (profile) {
+        try {
+          const result = await service.probeModels(slug, service.nodeId, "direct")
+          if (result.warning) toast.info(result.warning)
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : String(err))
+        }
+      }
       toast.success(_t("adapter.spinoffCreatedToast", { name: cleanName }))
       onCreated(slug)
     } catch (err) {
@@ -142,13 +165,19 @@ export function CreateDerivedAgentForm({
           size="sm"
           className="w-64"
           aria-label={_t("adapter.spinoffTrackLabel")}
-          value={spinoffTrack}
-          onValueChange={(val) => setSpinoffTrack(val as AcpTrackMode)}
-          options={trackOptions}
+          value={provider || spinoffTrack}
+          onValueChange={(val) => {
+            const selected = profiles.find((item) => item.value === val)
+            setProvider(selected?.value ?? "")
+            setSpinoffTrack(selected ? "direct" : val as AcpTrackMode)
+            setSpinoffDirectKey("")
+            if (selected && !spinoffName.trim()) setSpinoffName(selected.label)
+          }}
+          options={[...trackOptions, ...profiles]}
         />
       </AdapterFieldRow>
 
-      {!isBuiltinBase ? (
+      {!isBuiltinBase && !provider ? (
         <AdapterFieldRow>
           <span className="text-body text-foreground">{_t("adapter.spinoffAliasLabel")}</span>
           <Input
@@ -189,7 +218,8 @@ export function CreateDerivedAgentForm({
           <AdapterFieldRow>
             <span className="text-body text-foreground">{_t("adapter.directUrlLabel")}</span>
             <Input
-              value={spinoffDirectUrl}
+              readOnly={Boolean(provider)}
+              value={profile?.endpoint ?? spinoffDirectUrl}
               onChange={(e) => setSpinoffDirectUrl(e.target.value)}
               placeholder={_t("adapter.directUrlPlaceholder")}
               className="h-8 w-72 font-mono text-label"
@@ -288,7 +318,7 @@ export function CreateDerivedAgentForm({
         <Button
           type="button"
           size="sm"
-          disabled={!spinoffName.trim() || submitting}
+          disabled={!spinoffName.trim() || submitting || Boolean(provider && (!profile || !spinoffDirectKey.trim()))}
           onClick={() => void handleCreateDerivedProfile()}
         >
           {_t("adapter.spinoffCreateBtn")}
