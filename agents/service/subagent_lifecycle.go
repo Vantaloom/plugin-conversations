@@ -313,7 +313,7 @@ func (h *Handler) stopSubagent(rec *subagentRec, note string) error {
 			h.subagents.mu.Unlock()
 			return nil
 		}
-		if !reply.Msg.GetCancelled() && status != subagentWaiting {
+		if reply == nil || !reply.Msg.GetCancelled() {
 			h.subagents.mu.Unlock()
 			return errors.New("remote cancellation unconfirmed")
 		}

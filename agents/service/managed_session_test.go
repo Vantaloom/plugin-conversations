@@ -1,13 +1,68 @@
 package service
 
 import (
+	"connectrpc.com/connect"
 	"context"
 	"encoding/json"
 	"slices"
 	"sync"
 	"testing"
 	acphost "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
+	rpc "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
 )
+
+type remoteCancelStub struct {
+	rpc.AcpHostServiceClient
+	confirmed bool
+}
+
+func (r *remoteCancelStub) CancelTurn(context.Context, *connect.Request[acphost.CancelTurnRequest]) (*connect.Response[acphost.CancelTurnResponse], error) {
+	return connect.NewResponse(&acphost.CancelTurnResponse{Cancelled: r.confirmed}), nil
+}
+
+func TestManagedStopRequiresRemoteConfirmation(t *testing.T) {
+	h := newLifecycleHandler(nil)
+	h.dataDir = t.TempDir()
+	remote := &remoteCancelStub{}
+	h.remoteHostClient = remote
+	rec := foreground(h, "remote-child")
+	rec.childNode = "other"
+	for _, status := range []string{subagentRunning, subagentWaiting} {
+		rec.status = status
+		if h.stopSubagent(rec, "stop") == nil || rec.status != status || rec.stoppedByCaller {
+			t.Fatal("unconfirmed cancellation marked stopped")
+		}
+	}
+	remote.confirmed = true
+	if err := h.stopSubagent(rec, "stop"); err != nil || rec.status != subagentStopped {
+		t.Fatal("confirmed cancellation ignored", err)
+	}
+}
+
+func TestManagedCommandRestart(t *testing.T) {
+	h := newLifecycleHandler(nil)
+	h.dataDir = t.TempDir()
+	store, err := h.managedStore("one", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh, err := reserveCommand(store, "op", "tree"); !fresh || err != nil {
+		t.Fatal(err)
+	}
+	reboot := newLifecycleHandler(nil)
+	reboot.dataDir = h.dataDir
+	store, err = reboot.managedStore("one", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh, err := reserveCommand(store, "op", "tree"); fresh || err != nil {
+		t.Fatal("replayed operation", err)
+	}
+	state, _ := store.Get()
+	if len(state.Commands) != 1 || state.Commands[0].State != "unknown" {
+		t.Fatal(state)
+	}
+}
 
 func TestManagedRestartAndOutOfOrderReport(t *testing.T) {
 	h := newLifecycleHandler(nil)

@@ -24,12 +24,17 @@ type managedState struct {
 	Paused   bool
 	Sequence uint64
 	Mail     []mailReceipt
+	Commands []commandReceipt
 	Children map[string]managedChild
 }
 
 type managedChild struct {
 	Node, Batch, Name, Status string
 	LastSequence              uint64
+}
+
+type commandReceipt struct {
+	ID, Operation, State string
 }
 
 type mailReceipt struct {
@@ -60,8 +65,14 @@ func (h *Handler) managedStore(id string, create bool) (*config.Store[managedSta
 			return nil, err
 		}
 		saved, _ := state.Get()
-		if slices.ContainsFunc(saved.Mail, func(m mailReceipt) bool { return m.State == "pending" }) {
+		if slices.ContainsFunc(saved.Mail, func(m mailReceipt) bool { return m.State == "pending" }) ||
+			slices.ContainsFunc(saved.Commands, func(c commandReceipt) bool { return c.State == "pending" }) {
 			_, _, err = state.Update(0, func(x managedState) (managedState, error) {
+				for i := range x.Commands {
+					if x.Commands[i].State == "pending" {
+						x.Commands[i].State = "unknown"
+					}
+				}
 				for i, m := range x.Mail {
 					if m.State == "pending" {
 						x.Mail[i].State = "unknown"
@@ -130,6 +141,34 @@ func (h *Handler) setPaused(id string, paused bool) error {
 	return nil
 }
 
+// Persist intent before a side effect. No store lock is held during RPCs.
+func reserveCommand(store *config.Store[managedState], id, operation string) (bool, error) {
+	if id == "" || len(id) > 128 {
+		return false, connect.NewError(connect.CodeInvalidArgument, errors.New("缺少有效操作编号"))
+	}
+	fresh := false
+	_, _, err := store.Update(0, func(state managedState) (managedState, error) {
+		for _, cmd := range state.Commands {
+			if cmd.ID == id {
+				if cmd.Operation != operation {
+					return state, connect.NewError(connect.CodeAlreadyExists, errors.New("操作编号冲突"))
+				}
+				return state, nil
+			}
+			if cmd.State == "pending" {
+				return state, connect.NewError(connect.CodeAborted, errors.New("已有操作正在执行"))
+			}
+		}
+		fresh = true
+		state.Commands = append(state.Commands, commandReceipt{id, operation, "pending"})
+		if len(state.Commands) > 128 {
+			state.Commands = state.Commands[1:]
+		}
+		return state, nil
+	})
+	return fresh, err
+}
+
 func (h *Handler) ManageSession(ctx context.Context, req *connect.Request[acp.ManageSessionRequest]) (*connect.Response[acp.ManageSessionResponse], error) {
 	q := req.Msg
 	id := q.ConversationId
@@ -142,11 +181,41 @@ func (h *Handler) ManageSession(ctx context.Context, req *connect.Request[acp.Ma
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("当前会话使用其他直连策略"))
 	}
 	children := h.managedChildren(id)
+	if q.Operation != "status" {
+		command := q.GetMeta().GetCommandId()
+		fresh, err := reserveCommand(store, command, q.Operation)
+		if err != nil {
+			return nil, err
+		}
+		if fresh {
+			opErr := h.controlManaged(ctx, q, children)
+			_, _, saveErr := store.Update(0, func(state managedState) (managedState, error) {
+				for i, cmd := range state.Commands {
+					if cmd.ID == command {
+						state.Commands[i].State = "done"
+						if opErr != nil {
+							state.Commands[i].State = "unknown"
+						}
+						break
+					}
+				}
+				return state, nil
+			})
+			h.markManaged()
+			if opErr != nil || saveErr != nil {
+				return nil, errors.Join(opErr, saveErr)
+			}
+		}
+	}
+	return h.managedSnapshot(ctx, id, store, children)
+}
+
+func (h *Handler) controlManaged(ctx context.Context, q *acp.ManageSessionRequest, children []*subagentRec) error {
+	id := q.ConversationId
 	switch q.Operation {
-	case "status":
 	case "pause", "resume":
 		if err := h.setPaused(id, q.Operation == "pause"); err != nil {
-			return nil, err
+			return err
 		}
 		if q.Operation == "resume" {
 			h.handOverWaiting(id)
@@ -154,7 +223,7 @@ func (h *Handler) ManageSession(ctx context.Context, req *connect.Request[acp.Ma
 	case "stop", "tree", "selected":
 		if q.Operation != "selected" {
 			if _, err := h.CancelTurn(ctx, connect.NewRequest(&acp.CancelTurnRequest{ConversationId: id})); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		if q.Operation != "stop" {
@@ -170,18 +239,26 @@ func (h *Handler) ManageSession(ctx context.Context, req *connect.Request[acp.Ma
 				}
 			}
 			if len(failures) > 0 {
-				return nil, errors.Join(failures...)
+				return errors.Join(failures...)
 			}
 		}
 	case "recover":
 		if h.conversationBusy(id) {
-			return nil, errors.New("会话仍在运行")
+			return errors.New("会话仍在运行")
 		}
+		client := rpc.NewDirectPolicyServiceClient(h.env.CapabilityClient("acp.direct."+q.Provider), h.env.KernelURL, transport.DefaultConnectOptions()...)
+		_, err := client.Inspect(ctx, connect.NewRequest(&acp.DirectPolicyServiceInspectRequest{ConversationId: id, Recover: true}))
+		return err
 	default:
-		return nil, errors.New("不支持的操作")
+		return errors.New("不支持的操作")
 	}
+	return nil
+}
+
+func (h *Handler) managedSnapshot(ctx context.Context, id string, store *config.Store[managedState], children []*subagentRec) (*connect.Response[acp.ManageSessionResponse], error) {
+	state, _ := store.Get()
 	client := rpc.NewDirectPolicyServiceClient(h.env.CapabilityClient("acp.direct."+state.Provider), h.env.KernelURL, transport.DefaultConnectOptions()...)
-	result, err := client.Inspect(ctx, connect.NewRequest(&acp.DirectPolicyServiceInspectRequest{ConversationId: id, Recover: q.Operation == "recover"}))
+	result, err := client.Inspect(ctx, connect.NewRequest(&acp.DirectPolicyServiceInspectRequest{ConversationId: id}))
 	if err != nil {
 		return nil, err
 	}
@@ -195,6 +272,9 @@ func (h *Handler) ManageSession(ctx context.Context, req *connect.Request[acp.Ma
 		out.Children = append(out.Children, &acp.ManagedChild{ConversationId: row.ConversationID, Title: row.Name, NodeId: row.Machine, Status: row.Status, Batch: child.parentEventID})
 	}
 	state, _ = store.Get()
+	for _, cmd := range state.Commands {
+		out.Commands = append(out.Commands, &acp.ManagedCommand{CommandId: cmd.ID, Operation: cmd.Operation, State: cmd.State})
+	}
 	for _, mail := range state.Mail {
 		out.Deliveries = append(out.Deliveries, &acp.ManagedDelivery{MessageId: mail.ID, TargetId: mail.Target, State: mail.State})
 	}
