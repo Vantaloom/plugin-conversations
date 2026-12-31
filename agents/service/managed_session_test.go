@@ -14,9 +14,14 @@ import (
 type remoteCancelStub struct {
 	rpc.AcpHostServiceClient
 	confirmed bool
+	empty     bool
+	err       error
 }
 
 func (r *remoteCancelStub) CancelTurn(context.Context, *connect.Request[acphost.CancelTurnRequest]) (*connect.Response[acphost.CancelTurnResponse], error) {
+	if r.empty || r.err != nil {
+		return nil, r.err
+	}
 	return connect.NewResponse(&acphost.CancelTurnResponse{Cancelled: r.confirmed}), nil
 }
 
@@ -33,9 +38,40 @@ func TestManagedStopRequiresRemoteConfirmation(t *testing.T) {
 			t.Fatal("unconfirmed cancellation marked stopped")
 		}
 	}
+	remote.empty = true
+	if h.stopSubagent(rec, "stop") == nil || rec.stoppedByCaller {
+		t.Fatal("missing reply treated as cancellation")
+	}
+	remote.empty = false
+	remote.err = context.DeadlineExceeded
+	if h.stopSubagent(rec, "stop") == nil || rec.stoppedByCaller {
+		t.Fatal("timeout treated as cancellation")
+	}
+	remote.err = nil
 	remote.confirmed = true
 	if err := h.stopSubagent(rec, "stop"); err != nil || rec.status != subagentStopped {
 		t.Fatal("confirmed cancellation ignored", err)
+	}
+}
+
+func TestManagedCommandTargets(t *testing.T) {
+	h := newLifecycleHandler(nil)
+	h.dataDir = t.TempDir()
+	store, err := h.managedStore("parent", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fresh, err := reserveCommand(store, "selection", "selected", "a", "b"); !fresh || err != nil {
+		t.Fatal(err)
+	}
+	if fresh, err := reserveCommand(store, "selection", "selected", "b", "a"); fresh || err != nil {
+		t.Fatal("selection reordered", err)
+	}
+	if _, err := reserveCommand(store, "selection", "selected", "c"); connect.CodeOf(err) != connect.CodeAlreadyExists {
+		t.Fatal("selection conflict ignored", err)
+	}
+	if _, err := reserveCommand(store, "selection", "tree"); connect.CodeOf(err) != connect.CodeAlreadyExists {
+		t.Fatal("operation conflict ignored", err)
 	}
 }
 

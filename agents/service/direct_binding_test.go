@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	acp "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
@@ -35,6 +37,64 @@ func (p *handoffPolicy) Settle(_ context.Context, req *connect.Request[acp.Direc
 	p.receipt = req.Msg
 	p.settlements++
 	return connect.NewResponse(&acp.DirectPolicyServiceSettleResponse{}), nil
+}
+
+type backgroundPolicy struct {
+	rpc.DirectPolicyServiceClient
+	received chan string
+}
+
+func (p *backgroundPolicy) Background(_ context.Context, req *connect.Request[acp.DirectPolicyServiceBackgroundRequest]) (*connect.Response[acp.DirectPolicyServiceBackgroundResponse], error) {
+	p.received <- req.Msg.Id
+	return connect.NewResponse(&acp.DirectPolicyServiceBackgroundResponse{}), nil
+}
+
+func TestBackgroundCancellationAndOverflow(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	h := &Handler{batchContext: ctx}
+	policy := &backgroundPolicy{received: make(chan string, 32)}
+	started := make(chan struct{}, 32)
+	b := &directBinding{host: h, policy: policy, conversation: "source", runtime: "one", endpoint: "https://example.invalid"}
+	b.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		started <- struct{}{}
+		<-r.Context().Done()
+		return nil, context.Canceled
+	})}
+	for i := range 17 {
+		b.enqueueBackground(&acp.DirectBackgroundJob{Id: fmt.Sprint(i)})
+	}
+	b.enqueueBackground(&acp.DirectBackgroundJob{Id: "0"})
+	deadline := time.After(5 * time.Second)
+	select {
+	case <-started:
+	case <-deadline:
+		t.Fatal("first job never started")
+	}
+	select {
+	case id := <-policy.received:
+		if id != "16" {
+			t.Fatalf("unexpected overflow or duplicate %s", id)
+		}
+	case <-deadline:
+		t.Fatal("overflow did not return to policy")
+	}
+	cancel()
+	seen := map[string]bool{}
+	for len(seen) < 16 {
+		select {
+		case id := <-policy.received:
+			if seen[id] || id == "16" {
+				t.Fatal("duplicate receipt", id)
+			}
+			seen[id] = true
+		case <-deadline:
+			t.Fatal("missing cancellation receipts", len(seen))
+		}
+	}
+	if len(started) != 0 {
+		t.Fatal("sent queued work after shutdown")
+	}
 }
 
 func TestDirectFocusAlwaysContinues(t *testing.T) {

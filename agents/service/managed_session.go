@@ -35,6 +35,7 @@ type managedChild struct {
 
 type commandReceipt struct {
 	ID, Operation, State string
+	Targets              []string
 }
 
 type mailReceipt struct {
@@ -142,15 +143,24 @@ func (h *Handler) setPaused(id string, paused bool) error {
 }
 
 // Persist intent before a side effect. No store lock is held during RPCs.
-func reserveCommand(store *config.Store[managedState], id, operation string) (bool, error) {
+func reserveCommand(store *config.Store[managedState], id, operation string, children ...string) (bool, error) {
 	if id == "" || len(id) > 128 {
 		return false, connect.NewError(connect.CodeInvalidArgument, errors.New("缺少有效操作编号"))
+	}
+	var targets []string
+	if operation == "selected" {
+		targets = slices.Clone(children)
+		slices.Sort(targets)
+		targets = slices.Compact(targets)
+		if len(targets) == 0 || targets[0] == "" {
+			return false, connect.NewError(connect.CodeInvalidArgument, errors.New("请选择子任务"))
+		}
 	}
 	fresh := false
 	_, _, err := store.Update(0, func(state managedState) (managedState, error) {
 		for _, cmd := range state.Commands {
 			if cmd.ID == id {
-				if cmd.Operation != operation {
+				if cmd.Operation != operation || !slices.Equal(cmd.Targets, targets) {
 					return state, connect.NewError(connect.CodeAlreadyExists, errors.New("操作编号冲突"))
 				}
 				return state, nil
@@ -160,7 +170,7 @@ func reserveCommand(store *config.Store[managedState], id, operation string) (bo
 			}
 		}
 		fresh = true
-		state.Commands = append(state.Commands, commandReceipt{id, operation, "pending"})
+		state.Commands = append(state.Commands, commandReceipt{ID: id, Operation: operation, State: "pending", Targets: targets})
 		if len(state.Commands) > 128 {
 			state.Commands = state.Commands[1:]
 		}
@@ -183,7 +193,7 @@ func (h *Handler) ManageSession(ctx context.Context, req *connect.Request[acp.Ma
 	children := h.managedChildren(id)
 	if q.Operation != "status" {
 		command := q.GetMeta().GetCommandId()
-		fresh, err := reserveCommand(store, command, q.Operation)
+		fresh, err := reserveCommand(store, command, q.Operation, q.Children...)
 		if err != nil {
 			return nil, err
 		}

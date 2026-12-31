@@ -6,6 +6,8 @@ import (
 	"errors"
 	"io"
 	"log"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect"
@@ -20,54 +22,82 @@ type backgroundWork struct {
 	job     *acp.DirectBackgroundJob
 }
 
-func (b *directBinding) enqueueBackground(job *acp.DirectBackgroundJob) {
-	if job == nil || job.Id == "" || b.host.batchContext == nil {
-		return
-	}
-	queue := make(chan backgroundWork, 16)
-	actual, loaded := b.host.directWorkers.LoadOrStore(b.runtime, queue)
-	if loaded {
-		queue = actual.(chan backgroundWork)
-	} else {
-		go runBackground(b.host.batchContext, queue)
-	}
-	select {
-	case queue <- backgroundWork{b, job}:
-	default:
-		log.Print("[acp-host] background queue full")
-	}
+type backgroundLane struct {
+	slots  chan struct{}
+	tail   atomic.Pointer[chan struct{}]
+	active sync.Map
 }
 
-func runBackground(ctx context.Context, queue <-chan backgroundWork) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case work := <-queue:
-			work.process(ctx)
-		}
+func (b *directBinding) enqueueBackground(job *acp.DirectBackgroundJob) {
+	ctx := b.host.batchContext
+	if job == nil || job.Id == "" || ctx == nil || ctx.Err() != nil {
+		return
 	}
+	actual, _ := b.host.directWorkers.LoadOrStore(b.runtime, &backgroundLane{slots: make(chan struct{}, 16)})
+	lane := actual.(*backgroundLane)
+	key := [2]string{b.conversation, job.Id}
+	if _, duplicate := lane.active.LoadOrStore(key, struct{}{}); duplicate {
+		return
+	}
+	work := backgroundWork{b, job}
+	select {
+	case lane.slots <- struct{}{}:
+	default:
+		// Return the job to its policy immediately instead of leaving it pending.
+		go func() {
+			defer lane.active.Delete(key)
+			work.report(0, nil)
+		}()
+		return
+	}
+	done := make(chan struct{})
+	previous := lane.tail.Swap(&done)
+	go func() {
+		defer lane.active.Delete(key)
+		defer func() {
+			<-lane.slots
+			close(done)
+			lane.tail.CompareAndSwap(&done, nil)
+		}()
+		if previous != nil {
+			select {
+			case <-*previous:
+			case <-ctx.Done():
+			}
+		}
+		work.process(ctx)
+	}()
+}
+
+// Keep receipts independent from the upstream deadline, including cancellation
+// of queued work during shutdown. A missing receipt never resends a request.
+func (w backgroundWork) report(status uint32, raw []byte) *acp.DirectBackgroundJob {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	res, err := w.binding.policy.Background(ctx, connect.NewRequest(&acp.DirectPolicyServiceBackgroundRequest{
+		ConversationId: w.binding.conversation, Id: w.job.Id, Status: status, ResponseJson: raw,
+	}))
+	if err != nil || res == nil || res.Msg == nil {
+		log.Print("[acp-host] background result unconfirmed")
+		return nil
+	}
+	return res.Msg.Retry
 }
 
 func (w backgroundWork) process(parent context.Context) {
-	b := w.binding
-	for range 2 {
+	for attempt := 0; ; attempt++ {
+		if parent.Err() != nil || attempt > 1 {
+			w.report(0, nil)
+			return
+		}
 		ctx, cancel := context.WithTimeout(parent, 30*time.Second)
-		status, raw := b.backgroundResponse(ctx, w.job)
+		status, raw := w.binding.backgroundResponse(ctx, w.job)
 		cancel()
-		ctx, cancel = context.WithTimeout(parent, 5*time.Second)
-		res, err := b.policy.Background(ctx, connect.NewRequest(&acp.DirectPolicyServiceBackgroundRequest{
-			ConversationId: b.conversation, Id: w.job.Id, Status: status, ResponseJson: raw,
-		}))
-		cancel()
-		if err != nil {
-			log.Print("[acp-host] background result unconfirmed")
+		retry := w.report(status, raw)
+		if retry == nil || retry.Id == "" || retry.Id == w.job.Id {
 			return
 		}
-		if res.Msg.Retry == nil {
-			return
-		}
-		w.job = res.Msg.Retry
+		w.job = retry
 	}
 }
 
