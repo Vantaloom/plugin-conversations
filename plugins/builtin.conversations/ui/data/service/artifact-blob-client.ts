@@ -45,6 +45,7 @@ export class ArtifactBlobClient {
   private inFlightConversations = new Set<string>()
   private failedAtByConversation = new Map<string, number>()
   private contentCache = new Map<string, CachedArtifactContent>()
+  private connectionEpoch = 0
   private readonly env: ConversationServiceEnv
   private readonly convStates: Map<string, LiveConvState>
   private readonly dirStore?: DirectoryStore
@@ -77,6 +78,13 @@ export class ArtifactBlobClient {
   }
 
   resetOnDisconnect(): void {
+    // 断线/切账号后，旧连接的响应不能再填充新连接的列表或内容。
+    this.connectionEpoch++
+    for (const id of this.contentCache.keys()) this.dropContent(id)
+    this.allArtifacts = EMPTY_ARTIFACTS
+    this.byConversation.clear()
+    this.staleByConversation.clear()
+    this.inFlightConversations.clear()
     this.bootstrappedNodes.clear()
     this.inFlightNodes.clear()
     this.failedAtByNode.clear()
@@ -120,8 +128,10 @@ export class ArtifactBlobClient {
     const cleanNode = nodeId.trim() || "local"
     if (!this.env.isLiveV3() || this.inFlightNodes.has(cleanNode)) return
     this.inFlightNodes.add(cleanNode)
+    const epoch = this.connectionEpoch
     try {
       const fetched = await this.fetchArtifacts(cleanNode, "")
+      if (epoch !== this.connectionEpoch) return
       const fetchedIds = new Set(fetched.map((a) => a.id))
       // 这台机器上这一批没带回来的：单独拉过的会话的留着（批次只有最近 200 条），其余的当已删掉。
       const preserved = this.allArtifacts.filter(
@@ -135,11 +145,12 @@ export class ArtifactBlobClient {
       this.failedAtByNode.delete(cleanNode)
       this.env.emitAll()
     } catch (err) {
+      if (epoch !== this.connectionEpoch) return
       this.bootstrappedNodes.delete(cleanNode)
       this.failedAtByNode.set(cleanNode, Date.now())
       this.env.notifyError(formatRpcError(err))
     } finally {
-      this.inFlightNodes.delete(cleanNode)
+      if (epoch === this.connectionEpoch) this.inFlightNodes.delete(cleanNode)
     }
   }
 
@@ -147,17 +158,20 @@ export class ArtifactBlobClient {
   async refreshConversationArtifacts(conversationId: string): Promise<void> {
     if (!this.env.isLiveV3() || !conversationId || this.inFlightConversations.has(conversationId)) return
     this.inFlightConversations.add(conversationId)
+    const epoch = this.connectionEpoch
     try {
       const fetched = await this.fetchArtifacts(this.resolveConversationNodeId(conversationId), conversationId)
+      if (epoch !== this.connectionEpoch) return
       this.setAll([...fetched, ...this.allArtifacts.filter((a) => a.conversationId !== conversationId)])
       this.fetchedConversations.add(conversationId)
       this.failedAtByConversation.delete(conversationId)
       this.env.emitAll()
     } catch (err) {
+      if (epoch !== this.connectionEpoch) return
       this.failedAtByConversation.set(conversationId, Date.now())
       this.env.notifyError(formatRpcError(err))
     } finally {
-      this.inFlightConversations.delete(conversationId)
+      if (epoch === this.connectionEpoch) this.inFlightConversations.delete(conversationId)
     }
   }
 

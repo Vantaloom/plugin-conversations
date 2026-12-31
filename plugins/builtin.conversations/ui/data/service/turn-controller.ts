@@ -40,7 +40,6 @@ import {
   toFlowAttachment,
   toPromptAttachment,
   toProtoAttachment,
-  mapRecord,
   msgText,
   nodeHeaders,
   sendAttachmentOf,
@@ -267,7 +266,7 @@ export class TurnController {
           { headers }
         )
 
-        const serverRec = res.conversation ? mapRecord(res.conversation) : loadedRec
+        const serverRec = res.conversation ? this.dirStore.mapItem(res.conversation, nodeId) : loadedRec
         const stoppedDuringSend = this.getStopEpoch(id) !== sendEpoch
         if (res.conversation && this.pendingWriteCount(id) <= 1) {
           this.dirStore.upsertDirRecord({ ...serverRec, running: !stoppedDuringSend })
@@ -550,7 +549,7 @@ export class TurnController {
           { headers: nodeHeaders(nodeId) }
         )
         st.queueRevision = res.queueRevision
-        const serverRec = res.conversation ? mapRecord(res.conversation) : rec
+        const serverRec = res.conversation ? this.dirStore.mapItem(res.conversation, nodeId) : rec
         if (this.pendingWriteCount(id) <= 1) {
           st.queued = res.queued.map(mapQueuedItem)
           if (res.conversation) {

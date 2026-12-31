@@ -9,6 +9,7 @@ import {
 } from "@vantaloom/contracts"
 
 import { ArtifactBlobClient } from "./artifact-blob-client"
+import { ConversationMutations } from "./conversation-mutations"
 import { ConversationWatcher } from "./conversation-watcher"
 import { DirectoryStore } from "./directory-store"
 import type { ConversationServiceEnv, LiveConvState } from "./proto-mappers"
@@ -24,6 +25,116 @@ function deferred<T>() {
   })
   return { promise, resolve, reject }
 }
+
+test("创建请求把远端别名只写进路由，宿主存空 nodeId，创建端仍显示远端", async () => {
+  const requests: Array<[string, string | undefined, string]> = []
+  const env = {
+    isLiveV3: () => true,
+    rpc: () => ({
+      createConversation: async (
+        req: { conversationId: string; nodeId: string; meta: { targetNodeId: string } },
+        options: { headers?: Record<string, string> }
+      ) => {
+        requests.push([req.meta.targetNodeId, options.headers?.["X-Vantaloom-Node-Id"], req.nodeId])
+        return { conversation: create(ConversationItemSchema, { id: req.conversationId, nodeId: req.nodeId }) }
+      },
+    }),
+    emitAll: () => {},
+    invalidateConv: () => {},
+    notifyError: assert.fail,
+  } as unknown as ConversationServiceEnv
+  const states = new Map<string, LiveConvState>()
+  const directory = new DirectoryStore(env, states, () => {})
+  const rounds = new RoundWindowStore(env, states, directory)
+  const turns = new TurnController(env, states, directory, rounds)
+  const mutations = new ConversationMutations(env, states, directory, rounds, turns)
+  for (const machine of ["local", "caller-alias"]) {
+    const record = mutations.create({ machine, title: "Report" })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(turns.hasPendingWrites(record.id), false)
+    assert.equal(directory.getById(record.id)?.machine, machine === "local" ? undefined : machine)
+  }
+  assert.deepEqual(requests, [["local", undefined, ""], ["caller-alias", "caller-alias", ""]])
+})
+
+test("断线后丢弃在途响应和离线错误，重连后立即读取同一交付物", async () => {
+  const pending = deferred<{ text: string }>()
+  let attempts = 0
+  const errors: string[] = []
+  const env = {
+    isLiveV3: () => true,
+    rpc: () => ({
+      getArtifact: async () => {
+        attempts++
+        if (attempts === 1) return pending.promise
+        if (attempts === 2) throw new Error("target remote machine is offline")
+        return { text: "online" }
+      },
+    }),
+    emitAll: () => {},
+    notifyError: (message: string) => errors.push(message),
+  } as unknown as ConversationServiceEnv
+  const client = new ArtifactBlobClient(env, new Map())
+  const read = () => client.artifactContent("art", "shared")
+  assert.ok(read().loading)
+  client.resetOnDisconnect()
+  assert.ok(read().loading)
+  pending.resolve({ text: "stale" })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.match(read().error ?? "", /offline/)
+  assert.equal(errors.length, 1)
+  client.resetOnDisconnect()
+  assert.ok(read().loading)
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal(read().text, "online")
+  assert.equal(attempts, 3)
+})
+
+test("同一会话按读取它的节点定位，历史创建方的机器 ID 不改变监看、重连和交付物路由", async () => {
+  const oldId = "0123456789abcdef0123456789abcdef"
+  const item = create(ConversationItemSchema, { id: "shared", title: "Report", nodeId: oldId })
+  for (const source of ["local", "node-self", "peer-b"]) {
+    const target = source === "peer-b" ? source : "local"
+    const header = target === "local" ? undefined : target
+    const calls: Array<[string, string | undefined]> = []
+    const read = (req: { target: { nodeId: string } }, options: { headers?: Record<string, string> }) => {
+      calls.push([req.target.nodeId, options.headers?.["X-Vantaloom-Node-Id"]])
+      return Promise.resolve({ items: [], text: "<h1>Report</h1>" })
+    }
+    const env = {
+      isLiveV3: () => true,
+      normalizeNodeId: (id?: string) => !id || id === "node-self" ? "local" : id,
+      rpc: () => ({
+        listConversations: async () => ({ items: [item], folders: [], tags: [] }),
+        listArtifacts: read,
+        getArtifact: read,
+      }),
+      emitAll: () => {},
+      invalidateConv: () => {},
+    } as unknown as ConversationServiceEnv
+    const states = new Map<string, LiveConvState>()
+    const directory = new DirectoryStore(env, states, () => {})
+    const rounds = new RoundWindowStore(env, states, directory)
+    const turns = new TurnController(env, states, directory, rounds)
+    const artifacts = new ArtifactBlobClient(env, states, directory)
+    const watcher = new ConversationWatcher(env, states, directory, rounds, turns, artifacts)
+    await directory.refreshNodeDirectory(source)
+    assert.equal(directory.getById(item.id)?.machine, header)
+    const state = rounds.ensureState(item.id)
+    watcher.handleWatchDelta({
+      kind: ConversationDeltaKind.CONVERSATION_UPSERT,
+      conversationId: item.id, conversation: item, queueRevision: 0n, queued: [], folders: [], tags: [],
+    }, source)
+    assert.equal(state.record.machine, header)
+    artifacts.resetOnDisconnect()
+    await directory.refreshNodeDirectory(source)
+    await artifacts.refreshConversationArtifacts(item.id)
+    artifacts.artifactContent("art", item.id)
+    await Promise.resolve()
+    assert.equal(artifacts.artifactContent("art", item.id).text, "<h1>Report</h1>")
+    assert.deepEqual(calls, [[target, header], [target, header]])
+  }
+})
 
 test("DirectoryStore fans out across online nodes, marks local ready without waiting on slow peers, retains offline records, and reconciles on reconnect", async () => {
   const canonicalSelf = "node-self-01"

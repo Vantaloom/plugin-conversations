@@ -90,10 +90,9 @@ export function mapRecord(
         ? item.preset || "scheduled"
         : undefined
   const norm = normalizeNodeId ?? ((id?: string) => id?.trim() || "local")
-  const cleanSource = typeof sourceNodeId === "string" ? norm(sourceNodeId) : "local"
-  const rawNode = item.nodeId?.trim() || ""
-  const candidateNode = !rawNode || rawNode === "local" ? cleanSource : rawNode
-  const resolvedNode = norm(candidateNode)
+  // 会话保存在响应 RPC 的节点上。旧记录中的 nodeId 可能是创建方视角的 Hub 机器 ID，
+  // 在会话所在机器上不能当作远端路由。只有脱离 RPC 来源的记录才使用自身标识。
+  const resolvedNode = norm(sourceNodeId ?? item.nodeId)
   const machine = resolvedNode && resolvedNode !== "local" ? resolvedNode : undefined
 
   return {

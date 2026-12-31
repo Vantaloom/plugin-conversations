@@ -298,6 +298,7 @@ test("TurnController stop() aborts in-flight send(), preserves monotonic roundIn
     conversation: create(ConversationItemSchema, {
       id: "c-race",
       title: "Race",
+      nodeId: "old-creator-alias",
       running: true,
     }),
   })
