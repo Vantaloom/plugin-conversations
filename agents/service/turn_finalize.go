@@ -16,6 +16,7 @@ import (
 )
 
 func (s *managedACPSession) finalizeTurn(expectedSeq uint64, turnErr error) {
+	finalizeStarted := time.Now()
 	var discardFlushedReplyID string
 	// An agent that reports errors as replies (its launch plan declares the marker, e.g. Antigravity's "⚠ "): a reply
 	// that is only the marker and a message is the turn's error; one that ends so is a broken stream.
@@ -102,8 +103,15 @@ func (s *managedACPSession) finalizeTurn(expectedSeq uint64, turnErr error) {
 	if !wasCurrentTurn {
 		return
 	}
+	defer s.logTurnTiming(ts, "finalize_returned", finalizeStarted)
+	s.host.timings.record("conversation=%s round=%s turn=%d stage=final_flush_returned finalize_start_ms=%d elapsed_ms=%d cancelled=%t failed=%t",
+		timingID(s.conversationID), timingID(roundID), ts.seq, finalizeStarted.UnixMilli(), time.Since(finalizeStarted).Milliseconds(), isCancelled, turnErr != nil)
+	snapshotStarted := time.Now()
 	s.finishFileSnapshot(ts)
+	s.logTurnTiming(ts, "snapshot_finished", snapshotStarted)
+	mirrorsStarted := time.Now()
 	s.finishSubagentMirrors()
+	s.logTurnTiming(ts, "mirrors_finished", mirrorsStarted)
 
 	// W-09: close the tool calls the turn left open. Cut by the user's stop they end as stopped — nothing failed
 	// (Claude Code shows them as interrupted); cut by a crash or an error they end as failed.
@@ -173,7 +181,10 @@ func (s *managedACPSession) finalizeTurn(expectedSeq uint64, turnErr error) {
 		stillOwner := s.host.sessions[s.conversationID] == s && s.host.launchCancels[s.conversationID] == nil
 		s.host.sessMu.Unlock()
 		if stillOwner {
-			s.host.setConversationRunning(s.conversationID, false, false)
+			started := time.Now()
+			ok := s.host.setConversationRunning(s.conversationID, false, false)
+			s.host.timings.record("conversation=%s turn=%d stage=running_false elapsed_ms=%d ok=%t",
+				timingID(s.conversationID), ts.seq, time.Since(started).Milliseconds(), ok)
 		}
 		// Sub-agent lifecycle (subagent_lifecycle.go): judge how a sub-agent's turn ended; a caller that now only
 		// waits for its background sub-agents is watched. (Only the call that closed the turn gets here: a stop

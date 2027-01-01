@@ -108,6 +108,7 @@ func (h *Handler) openDirect(ctx context.Context, b *directBinding, id, provider
 }
 
 func (b *directBinding) plan(ctx context.Context, q *acp.DirectPolicyServicePlanRequest) (*acp.DirectPolicyServicePlanResponse, error) {
+	started := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	q.ActiveChildren = nil
@@ -129,9 +130,11 @@ func (b *directBinding) plan(ctx context.Context, q *acp.DirectPolicyServicePlan
 	}
 	reply, err := b.policy.Plan(ctx, connect.NewRequest(q))
 	if err != nil {
+		b.logDirectTiming(q.RequestId, "policy_plan_failed", started)
 		return nil, err
 	}
 	b.host.markManaged()
+	b.logDirectTiming(q.RequestId, "policy_plan_done", started)
 	return reply.Msg, nil
 }
 
@@ -160,6 +163,7 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer b.active.Store(false)
+	started := time.Now()
 	_, raw, err := llmwire.ReadRelayBody(w, r)
 	if errors.Is(err, llmwire.ErrRelayEncoding) {
 		http.Error(w, "unsupported Responses content encoding", http.StatusUnsupportedMediaType)
@@ -173,6 +177,9 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	source := llmwire.CaptureRelaySource(r)
 	q := &acp.DirectPolicyServicePlanRequest{ConversationId: b.conversation, RequestId: rand.Text(), RuntimeId: b.runtime, Endpoint: b.endpoint, InputJson: raw}
+	_, _, round := b.host.activeTurnInfo(b.conversation)
+	b.host.timings.record("conversation=%s round=%s request=%s stage=request_received elapsed_ms=%d",
+		timingID(b.conversation), timingID(round), timingID(q.RequestId), time.Since(started).Milliseconds())
 	plan, err := b.plan(ctx, q)
 	if err != nil {
 		http.Error(w, "直连策略拒绝请求："+err.Error(), 422)
@@ -189,20 +196,28 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	for {
+		networkStarted := time.Now()
 		resp, err := b.send(ctx, source, plan.InputJson, plan.SegmentId)
 		if err != nil {
+			b.logDirectTiming(q.RequestId, "upstream_request_failed", networkStarted)
 			http.Error(w, "上游连接中断，提交结果待核实", 502)
 			return
 		}
+		b.host.timings.record("conversation=%s request=%s stage=upstream_headers elapsed_ms=%d status=%d",
+			timingID(q.ConversationId), timingID(q.RequestId), time.Since(networkStarted).Milliseconds(), resp.StatusCode)
 		switch {
 		case resp.StatusCode >= 200 && resp.StatusCode < 300:
 			defer resp.Body.Close()
-			llmwire.RelayResponse(w, resp, func(data []byte) {
-				if recordDirectCompletion(receipt, data) {
+			stream := &directStreamTiming{ReadCloser: resp.Body, started: time.Now()}
+			resp.Body = stream
+			defer stream.finish(b, receipt)
+			llmwire.RelayResponse(&timedRelayWriter{ResponseWriter: w, stream: stream}, resp, func(data []byte) {
+				if stream.observe(b, receipt, data) {
 					b.settle(receipt)
 					settled = true
 				}
 			})
+			stream.returned = true
 			return
 		case resp.StatusCode < 400 || q.RejectionStatus != 0:
 			defer resp.Body.Close()
@@ -221,7 +236,9 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		}
 		resp.Body.Close()
 		receipt.SegmentId = plan.SegmentId
+		focusStarted := time.Now()
 		receipt.FocusResult = b.focus(ctx, source, plan)
+		b.logDirectTiming(q.RequestId, "handoff_focus_returned", focusStarted)
 		q.AfterFocus = true
 		plan, err = b.plan(ctx, q)
 		if err != nil || ctx.Err() != nil || plan.SegmentId != receipt.SegmentId {
@@ -231,37 +248,64 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func recordDirectCompletion(receipt *acp.DirectPolicyServiceSettleRequest, data []byte) bool {
+func (stream *directStreamTiming) observe(b *directBinding, receipt *acp.DirectPolicyServiceSettleRequest, data []byte) bool {
 	if receipt.Completed {
 		return false
 	}
 	var event struct {
 		Type     string `json:"type"`
 		Response struct {
-			Usage struct {
+			CompletedAt json.RawMessage `json:"completed_at"`
+			Usage       struct {
 				Input  uint64 `json:"input_tokens"`
 				Output uint64 `json:"output_tokens"`
 			} `json:"usage"`
 		} `json:"response"`
 	}
-	if json.Unmarshal(data, &event) != nil || event.Type != "response.completed" {
+	if json.Unmarshal(data, &event) != nil {
 		return false
 	}
-	receipt.Completed = true
-	receipt.InputTokens = event.Response.Usage.Input
-	receipt.OutputTokens = event.Response.Usage.Output
-	return true
+	switch event.Type {
+	case "response.output_text.delta":
+		first := stream.lastText.IsZero()
+		stream.lastText = time.Now()
+		stream.readAtText = stream.readWait
+		stream.writeAtText = stream.writeWait
+		if first {
+			b.logDirectTiming(receipt.RequestId, "first_text", stream.started)
+		}
+	case "response.output_item.done":
+		b.logDirectTiming(receipt.RequestId, "output_item_done", stream.started)
+	case "response.completed":
+		receipt.Completed = true
+		receipt.InputTokens = event.Response.Usage.Input
+		receipt.OutputTokens = event.Response.Usage.Output
+		stream.log(b, receipt.RequestId, "completion_observed")
+		// Optional provider clock, in Unix seconds. A missing or incompatible
+		// timestamp cannot interfere with the completion receipt.
+		var completedAt float64
+		if len(event.Response.CompletedAt) > 0 && json.Unmarshal(event.Response.CompletedAt, &completedAt) == nil && completedAt > 0 && completedAt < 1e10 {
+			b.host.timings.record("conversation=%s request=%s stage=provider_completion reported_ms=%d",
+				timingID(b.conversation), timingID(receipt.RequestId), int64(completedAt*1000))
+		}
+		return true
+	}
+	return false
 }
 
 func (b *directBinding) settle(receipt *acp.DirectPolicyServiceSettleRequest) {
+	started := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	defer b.host.markManaged()
 	res, err := b.policy.Settle(ctx, connect.NewRequest(receipt))
 	if err != nil {
+		b.logDirectTiming(receipt.RequestId, "policy_settle_failed", started)
 		log.Print("[acp-host] direct response settlement unconfirmed")
 		return
 	}
+	b.host.timings.record("conversation=%s request=%s stage=policy_settle_done elapsed_ms=%d completed=%t",
+		timingID(b.conversation), timingID(receipt.RequestId), time.Since(started).Milliseconds(), receipt.Completed)
 	if res.Msg.TimelineNotice == "" {
 		return
 	}

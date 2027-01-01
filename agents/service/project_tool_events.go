@@ -175,6 +175,7 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 				ts.replyEventID = fmt.Sprintf("asst-%s-%d-%d", roundTag, seq, ts.segmentSeq)
 			}
 			ts.replyBuf.WriteString(u.Content.Text)
+			ts.lastReplyAt = time.Now()
 			ts.replyDirty = true
 			ts.hadAnyReply = true
 			// The agent sends an error as a chunk of its own; more of the model's text means that it went on.
@@ -466,6 +467,7 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 		runID := ts.runID
 		s.mu.Unlock()
 
+		s.host.timings.record("conversation=%s round=%s turn=%d stage=api_retry", timingID(s.conversationID), timingID(roundID), seq)
 		s.host.showRetry(s.conversationID, roundID, runID, s.runtimeID, evID, u)
 
 	default:

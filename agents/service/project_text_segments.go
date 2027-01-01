@@ -182,10 +182,18 @@ func (s *managedACPSession) trackThoughtDuration(thoughtID string, isNew, final 
 }
 
 func (s *managedACPSession) emitReplySnapshot(roundID, runID, replyID, replyTxt, modelRef string, isNew, final bool) {
+	var saved bool
+	if final {
+		started := time.Now()
+		defer func() {
+			s.host.timings.record("conversation=%s round=%s event=%s stage=reply_final_write elapsed_ms=%d ok=%t",
+				timingID(s.conversationID), timingID(roundID), timingID(replyID), time.Since(started).Milliseconds(), saved)
+		}()
+	}
 	streaming := !final
 	payloadJSON := buildReplyPayloadJSON(modelRef)
 	if isNew {
-		s.host.appendConvEvent(s.conversationID, &conversationsv1.ConversationEventItem{
+		saved = s.host.appendConvEvent(s.conversationID, &conversationsv1.ConversationEventItem{
 			Id:              replyID,
 			RoundId:         roundID,
 			RunId:           runID,
@@ -208,5 +216,5 @@ func (s *managedACPSession) emitReplySnapshot(roundID, runID, replyID, replyTxt,
 	if payloadJSON != "" {
 		patchReq.PayloadJson = &payloadJSON
 	}
-	s.host.patchConvEvent(patchReq)
+	saved = s.host.patchConvEvent(patchReq)
 }

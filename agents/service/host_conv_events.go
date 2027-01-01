@@ -16,17 +16,17 @@ import (
 
 // ── ConversationsService Event & Status Helpers (`M11`) ──────────────────────
 
-func (h *Handler) appendConvEvent(convID string, ev *conversationsv1.ConversationEventItem, fullDetail string) {
-	h.appendConvEventWithIO(convID, ev, fullDetail, "", "")
+func (h *Handler) appendConvEvent(convID string, ev *conversationsv1.ConversationEventItem, fullDetail string) bool {
+	return h.appendConvEventWithIO(convID, ev, fullDetail, "", "")
 }
 
-func (h *Handler) appendConvEventWithIO(convID string, ev *conversationsv1.ConversationEventItem, fullDetail, rawInput, rawOutput string) {
+func (h *Handler) appendConvEventWithIO(convID string, ev *conversationsv1.ConversationEventItem, fullDetail, rawInput, rawOutput string) bool {
 	if h.convClient == nil {
-		return
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, _ = h.convClient.AppendConversationEvent(ctx, connect.NewRequest(&conversationsv1.AppendConversationEventRequest{
+	_, err := h.convClient.AppendConversationEvent(ctx, connect.NewRequest(&conversationsv1.AppendConversationEventRequest{
 		Meta:           &commonv1.CommandMeta{TargetNodeId: "local"},
 		ConversationId: convID,
 		Event:          ev,
@@ -34,16 +34,18 @@ func (h *Handler) appendConvEventWithIO(convID string, ev *conversationsv1.Conve
 		RawInput:       rawInput,
 		RawOutput:      rawOutput,
 	}))
+	return err == nil
 }
 
-func (h *Handler) patchConvEvent(req *conversationsv1.PatchConversationEventRequest) {
+func (h *Handler) patchConvEvent(req *conversationsv1.PatchConversationEventRequest) bool {
 	if h.convClient == nil {
-		return
+		return false
 	}
 	req.Meta = &commonv1.CommandMeta{TargetNodeId: "local"}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, _ = h.convClient.PatchConversationEvent(ctx, connect.NewRequest(req))
+	_, err := h.convClient.PatchConversationEvent(ctx, connect.NewRequest(req))
+	return err == nil
 }
 
 func (h *Handler) removeConvEvent(convID, evID string) {
@@ -155,18 +157,19 @@ func (h *Handler) appendPlanEvent(convID, roundID, runID, evID, title, status, p
 	}, "")
 }
 
-func (h *Handler) setConversationRunning(convID string, running bool, pendingApproval bool) {
+func (h *Handler) setConversationRunning(convID string, running bool, pendingApproval bool) bool {
 	if h.convClient == nil {
-		return
+		return false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	pendingSource := "acp-host"
-	_, _ = h.convClient.UpdateConversation(ctx, connect.NewRequest(&conversationsv1.UpdateConversationRequest{
+	_, err := h.convClient.UpdateConversation(ctx, connect.NewRequest(&conversationsv1.UpdateConversationRequest{
 		Meta:                  &commonv1.CommandMeta{TargetNodeId: "local"},
 		ConversationId:        convID,
 		Running:               &running,
 		PendingApproval:       &pendingApproval,
 		PendingApprovalSource: &pendingSource,
 	}))
+	return err == nil
 }

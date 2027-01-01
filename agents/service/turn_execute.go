@@ -41,8 +41,9 @@ type turnState struct {
 	replyDirty      bool
 	replyFlushed    bool
 	hadAnyReply     bool
-	replyIsError    bool   // the reply ends with the agent's report of an error (errorReplyMarker)
-	lastReply       string // text of the latest reply segment (what a sub-agent hands back)
+	lastReplyAt     time.Time // last nonempty ACP text chunk, under s.mu
+	replyIsError    bool      // the reply ends with the agent's report of an error (errorReplyMarker)
+	lastReply       string    // text of the latest reply segment (what a sub-agent hands back)
 	resolvedModelID string
 	sawUsageUpdate  bool
 	sawOutput       bool // the agent showed or did something
@@ -360,6 +361,9 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 
 	var promptRes acp.SessionPromptResult
 	var promptErr error
+	s.host.timings.record("conversation=%s round=%s turn=%d stage=prompt_started elapsed_ms=%d",
+		timingID(s.conversationID), timingID(req.GetRoundId()), ts.seq, time.Since(ts.startedAt).Milliseconds())
+	promptStarted := time.Now()
 	for attempt := 0; attempt < 10; attempt++ {
 		promptErr = s.peer.Call(wireCallCtx, acp.MethodSessionPrompt, acp.SessionPromptParams{
 			SessionID: s.acpSessionID,
@@ -381,12 +385,25 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		break
 	}
 	close(promptCallDone)
+	promptReturned := time.Now()
+	s.mu.Lock()
+	lastReplyAt := ts.lastReplyAt
+	round := ts.roundID
+	s.mu.Unlock()
 	if promptCtx.Err() != nil && promptErr == nil {
 		promptErr = context.Canceled
 	}
 
 	close(stopFlusher)
 	<-flushDone
+	flushWait := time.Since(promptReturned)
+	gap := int64(-1)
+	if !lastReplyAt.IsZero() {
+		gap = promptReturned.Sub(lastReplyAt).Milliseconds()
+	}
+	s.host.timings.record("conversation=%s round=%s turn=%d stage=prompt_returned returned_ms=%d elapsed_ms=%d last_reply_gap_ms=%d flush_wait_ms=%d failed=%t",
+		timingID(s.conversationID), timingID(round), ts.seq, promptReturned.UnixMilli(), promptReturned.Sub(promptStarted).Milliseconds(),
+		gap, flushWait.Milliseconds(), promptErr != nil)
 	if promptErr != nil || promptRes.StopReason == "cancelled" {
 		s.settlePrompt(ts, history)
 	}
@@ -476,6 +493,7 @@ func (s *managedACPSession) trySteerInFlight(ctx context.Context, ts *turnState,
 		return false
 	}
 	prevRoundID := ts.roundID
+	prevReplyAt := ts.lastReplyAt
 	prevModeID := ts.modeID
 	ts.thoughtEventID = ""
 	ts.thoughtBuf.Reset()
@@ -486,6 +504,7 @@ func (s *managedACPSession) trySteerInFlight(ctx context.Context, ts *turnState,
 	ts.thoughtFlushed = false
 	ts.replyEventID = ""
 	ts.replyBuf.Reset()
+	ts.lastReplyAt = time.Time{}
 	ts.replyDirty = false
 	ts.replyFlushed = false
 	ts.replyIsError = false
@@ -527,6 +546,9 @@ func (s *managedACPSession) trySteerInFlight(ctx context.Context, ts *turnState,
 	s.mu.Lock()
 	if s.activeTurn == ts {
 		ts.roundID = prevRoundID
+		if ts.lastReplyAt.IsZero() {
+			ts.lastReplyAt = prevReplyAt
+		}
 		ts.modeID = prevModeID
 		s.lastTurnMode = prevModeID
 	}

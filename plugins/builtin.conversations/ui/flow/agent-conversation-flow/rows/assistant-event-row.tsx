@@ -35,6 +35,7 @@ import { useRowOpen } from "../../../modules/conversation-flow/row-open-state"
 import { NS } from "../../i18n"
 import { fmtSenderTime } from "./sender-and-design-cards"
 import { prefersReducedMotion, useSmoothReveal } from "./use-smooth-reveal"
+import { useReplyTiming } from "./use-reply-timing"
 
 export const ReplyScrollTopContext = React.createContext(false)
 
@@ -67,6 +68,7 @@ export function AssistantEventRow({
     : shownTitle
   const revealedText = useSmoothReveal(shownText, Boolean(event.isStreaming))
   const revealing = revealedText.length < shownText.length
+  useReplyTiming(event.id, shownText, Boolean(event.isStreaming), revealing)
   const canBranch = Boolean(onBranchAssistantMessage)
   const canScrollTop = React.useContext(ReplyScrollTopContext)
   const articleRef = React.useRef<HTMLElement | null>(null)

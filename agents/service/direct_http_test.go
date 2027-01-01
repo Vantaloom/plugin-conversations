@@ -1,15 +1,21 @@
 package service
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -43,6 +49,154 @@ func (p *directRelayPolicy) Plan(_ context.Context, request *connect.Request[acp
 func (p *directRelayPolicy) Settle(_ context.Context, request *connect.Request[acp.DirectPolicyServiceSettleRequest]) (*connect.Response[acp.DirectPolicyServiceSettleResponse], error) {
 	p.receipt = request.Msg
 	return connect.NewResponse(&acp.DirectPolicyServiceSettleResponse{}), nil
+}
+
+func TestManagedDirectTimingAroundDelayedCompletion(t *testing.T) {
+	const privateText = "private fixture must never appear in timing logs"
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\""+privateText+"\"}\n\n")
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+			return
+		}
+		_, _ = io.WriteString(w, "data: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"message\"}}\n\n")
+		_, _ = io.WriteString(w, "data: {\"type\":\"response.completed\",\"response\":{\"completed_at\":1798780000.5,\"usage\":{\"input_tokens\":7,\"output_tokens\":3}}}\n\n")
+	}))
+	defer upstream.Close()
+	h := newLifecycleHandler(nil)
+	h.dataDir = t.TempDir()
+	h.timings = newTimingLog(filepath.Join(h.dataDir, "timing.txt"))
+	t.Cleanup(h.timings.close)
+	policy := &directRelayPolicy{}
+	b := &directBinding{
+		host: h, policy: policy, client: upstream.Client(),
+		conversation: "timing-conversation", endpoint: upstream.URL + "/v1",
+		localKey: "local-only",
+	}
+	done := make(chan struct{})
+	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(done)
+		b.respond(w, r)
+	}))
+	defer relay.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, relay.URL+"/v1/responses", strings.NewReader(`{"model":"fixture","stream":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer local-only")
+	// The first SSE event reaches the client before the upstream sends completion.
+	resp, err := relay.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	reader := bufio.NewReader(resp.Body)
+	first, err := reader.ReadString('\n')
+	if err != nil || !strings.Contains(first, privateText) {
+		t.Fatalf("first SSE event: %q, %v", first, err)
+	}
+	time.Sleep(220 * time.Millisecond)
+	close(release)
+	remaining, err := io.ReadAll(reader)
+	if err != nil || !strings.Contains(string(remaining), "response.completed") {
+		t.Fatalf("completion SSE: %q, %v", remaining, err)
+	}
+	<-done
+	if policy.receipt == nil || !policy.receipt.Completed {
+		t.Fatal("completion was not settled")
+	}
+	h.timings.close()
+	captured, err := os.ReadFile(h.timings.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logs := string(captured)
+	if !strings.Contains(logs, "stage=provider_completion reported_ms=1798780000500") {
+		t.Fatal("provider completion timestamp missing")
+	}
+	stages := []string{"request_received", "policy_plan_done", "upstream_headers", "first_text", "output_item_done", "completion_observed", "policy_settle_done", "stream_eof"}
+	last := -1
+	for _, stage := range stages {
+		index := strings.Index(logs, "stage="+stage+" ")
+		if index <= last {
+			t.Fatalf("missing or unordered timing stage %q in %s", stage, logs)
+		}
+		last = index
+	}
+	if strings.Contains(logs, privateText) || strings.Contains(logs, "local-only") || strings.Contains(logs, "timing-conversation") {
+		t.Fatalf("timing logs contain request content or raw identifiers: %s", logs)
+	}
+	for _, key := range []string{"last_text_gap_ms", "read_after_text_ms"} {
+		gap := regexp.MustCompile("stage=completion_observed .*" + key + `=(\d+)`).FindStringSubmatch(logs)
+		if len(gap) != 2 {
+			t.Fatalf("%s missing: %s", key, logs)
+		}
+		duration, parseErr := strconv.Atoi(gap[1])
+		if parseErr != nil || duration < 150 {
+			t.Fatalf("delayed completion not measured: %s", logs)
+		}
+	}
+}
+
+func TestManagedDirectTimingSeparatesBrokenStreamFromRetry(t *testing.T) {
+	var attempts atomic.Int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		if attempts.Add(1) == 1 {
+			_, _ = io.WriteString(w, "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n")
+			w.(http.Flusher).Flush()
+			panic(http.ErrAbortHandler)
+		}
+		_, _ = io.WriteString(w, "data: {\"type\":\"response.completed\"}\n\n")
+	}))
+	defer upstream.Close()
+	h := newLifecycleHandler(nil)
+	h.dataDir = t.TempDir()
+	h.timings = newTimingLog(filepath.Join(h.dataDir, "timing.txt"))
+	t.Cleanup(h.timings.close)
+	policy := &directRelayPolicy{}
+	b := &directBinding{
+		host: h, policy: policy, client: upstream.Client(),
+		conversation: "retry-conversation", endpoint: upstream.URL, localKey: "test",
+	}
+	request := func() (aborted bool) {
+		defer func() {
+			if failure := recover(); failure != nil {
+				if failure != http.ErrAbortHandler {
+					panic(failure)
+				}
+				aborted = true
+			}
+		}()
+		req := httptest.NewRequest(http.MethodPost, "/v1/responses", strings.NewReader(`{"stream":true}`))
+		req.Header.Set("Authorization", "Bearer test")
+		b.respond(httptest.NewRecorder(), req)
+		return false
+	}
+	if !request() || policy.receipt == nil || policy.receipt.Completed {
+		t.Fatal("first request should settle as incomplete")
+	}
+	interrupted := timingID(policy.receipt.RequestId)
+	if request() || !policy.receipt.Completed {
+		t.Fatal("retry should settle as completed")
+	}
+	retry := timingID(policy.receipt.RequestId)
+	h.timings.close()
+	data, err := os.ReadFile(h.timings.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if interrupted == retry ||
+		!bytes.Contains(data, []byte("request="+interrupted+" stage=stream_aborted")) ||
+		!bytes.Contains(data, []byte("request="+retry+" stage=completion_observed")) {
+		t.Fatalf("abort and retry aren't distinguished in logs: %s", data)
+	}
 }
 
 func TestManagedDirectPublishesStatusOnRetryBeforeSettlement(t *testing.T) {

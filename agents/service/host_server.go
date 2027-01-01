@@ -103,6 +103,7 @@ type Handler struct {
 	convMutationLocks map[string]*sync.Mutex
 
 	dataDir          string
+	timings          *timingLog
 	ephemeral        *ephemeralDirs
 	masterKey        []byte
 	env              plugin.RuntimeEnv
@@ -393,6 +394,7 @@ func NewHandler(dataDir string, opts Options) (*Handler, error) {
 		_ = auditLedger.Close()
 		return nil, err
 	}
+	h.timings = newTimingLog(filepath.Join(acpDir, "timing.txt"))
 	go h.ephemeral.sweepOrphans()
 	go h.sweepOrphanRuntimeDirs()
 	h.forgetDeletedAgentsCommands()
@@ -412,6 +414,7 @@ func NewHandler(dataDir string, opts Options) (*Handler, error) {
 }
 
 func (h *Handler) Close() error {
+	defer h.timings.close()
 	if h.stopBatches != nil {
 		h.stopBatches()
 	}
