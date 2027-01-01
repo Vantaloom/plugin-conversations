@@ -103,9 +103,9 @@ func TestBackgroundCancellationAndOverflow(t *testing.T) {
 		return nil, context.Canceled
 	})}
 	for i := range 17 {
-		b.enqueueBackground(&acp.DirectBackgroundJob{Id: fmt.Sprint(i)})
+		b.enqueueBackground(directRequestMetadata{}, &acp.DirectBackgroundJob{Id: fmt.Sprint(i)})
 	}
-	b.enqueueBackground(&acp.DirectBackgroundJob{Id: "0"})
+	b.enqueueBackground(directRequestMetadata{}, &acp.DirectBackgroundJob{Id: "0"})
 	deadline := time.After(5 * time.Second)
 	select {
 	case <-started:
@@ -148,6 +148,9 @@ func TestDirectFocusAlwaysContinues(t *testing.T) {
 			client := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 				raw, _ := io.ReadAll(r.Body)
 				sent = append(sent, r.Header.Get("session_id")+"/"+string(raw))
+				if r.UserAgent() != "codex_cli_rs/test" || (r.Header.Get("Idempotency-Key") == "original-operation") != (string(raw) != "focus") {
+					t.Error("handoff changed client identity or shared the original operation with the focus request")
+				}
 				status := 200
 				body := ""
 				switch string(raw) {
@@ -166,11 +169,17 @@ func TestDirectFocusAlwaysContinues(t *testing.T) {
 				case "body":
 					body = "data: {\"type\":\"response.completed\",\"response\":{\"usage\":{\"input_tokens\":13}}}\n\n"
 				}
-				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}}, nil
+				contentType := "application/json"
+				if status == http.StatusOK {
+					contentType = "text/event-stream"
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{"Content-Type": {contentType}}}, nil
 			})}
 			b := &directBinding{host: h, client: client, policy: policy, conversation: "parent", endpoint: "https://example.invalid"}
 			req := httptest.NewRequest("POST", "/v1/responses", strings.NewReader("{}"))
 			req.Header.Set("Authorization", "Bearer "+b.localKey)
+			req.Header.Set("User-Agent", "codex_cli_rs/test")
+			req.Header.Set("Idempotency-Key", "original-operation")
 			response := httptest.NewRecorder()
 			b.respond(response, req)
 			if strings.Join(sent, ",") != "old/start,new/focus,new/body" || strings.Contains(response.Body.String(), "unrelated") || policy.settlements != 1 || !policy.receipt.Completed || policy.receipt.InputTokens != 13 {

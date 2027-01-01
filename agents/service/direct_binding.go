@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -11,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"mime"
 	"net"
 	"net/http"
 	"slices"
@@ -23,7 +23,6 @@ import (
 	acp "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	rpc "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
 	conv "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
-	"vantaloom.dev/sdk/go/llmwire"
 	"vantaloom.dev/sdk/go/transport"
 )
 
@@ -44,6 +43,9 @@ type directBinding struct {
 func (b *directBinding) close() {
 	if b.server != nil {
 		_ = b.server.Close()
+	}
+	if b.client != nil {
+		b.client.CloseIdleConnections()
 	}
 }
 
@@ -96,9 +98,7 @@ func (h *Handler) openDirect(ctx context.Context, b *directBinding, id, provider
 		return err
 	}
 	b.host, b.conversation, b.endpoint, b.upstreamKey = h, id, endpoint, key
-	client := *llmwire.UpstreamHTTPClientForTarget(endpoint, proxy)
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	b.client = &client
+	b.client = newDirectHTTPClient(endpoint, proxy)
 	b.policy = rpc.NewDirectPolicyServiceClient(h.env.CapabilityClient(capability), h.env.KernelURL, transport.DefaultConnectOptions()...)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/responses", b.respond)
@@ -134,22 +134,10 @@ func (b *directBinding) plan(ctx context.Context, q *acp.DirectPolicyServicePlan
 	return reply.Msg, nil
 }
 
-func (b *directBinding) send(ctx context.Context, body []byte, segment string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, "POST", b.endpoint+"/responses", bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+b.upstreamKey)
-	req.Header.Set("session_id", segment)
-	req.Header.Set("Accept", "text/event-stream")
-	return b.client.Do(req)
-}
-
-func (b *directBinding) focus(ctx context.Context, plan *acp.DirectPolicyServicePlanResponse) string {
+func (b *directBinding) focus(ctx context.Context, source directRequestMetadata, plan *acp.DirectPolicyServicePlanResponse) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	resp, err := b.send(ctx, plan.FocusJson, plan.SegmentId)
+	resp, err := b.send(ctx, source.forGeneratedRequest(), plan.FocusJson, plan.SegmentId)
 	if err != nil {
 		return "interrupted"
 	}
@@ -171,13 +159,31 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer b.active.Store(false)
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32<<20))
-	if err != nil || !json.Valid(raw) {
+	encoded := http.MaxBytesReader(w, r.Body, directRequestLimit)
+	defer encoded.Close()
+	decoded, err := directDecodedBody(encoded, strings.Join(r.Header.Values("Content-Encoding"), ","))
+	if errors.Is(err, errDirectEncoding) {
+		http.Error(w, "unsupported Responses content encoding", http.StatusUnsupportedMediaType)
+		return
+	}
+	if err != nil {
+		http.Error(w, "invalid Responses input", http.StatusBadRequest)
+		return
+	}
+	raw, err := io.ReadAll(io.LimitReader(decoded, directRequestLimit+1))
+	decoded.Close()
+	if err != nil || len(raw) > directRequestLimit || !json.Valid(raw) {
 		http.Error(w, "invalid Responses input", 400)
+		return
+	}
+	// Some decoders reach their end marker before net/http reads the trailers.
+	if _, err := io.Copy(io.Discard, encoded); err != nil {
+		http.Error(w, "invalid Responses input", http.StatusBadRequest)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
 	defer cancel()
+	source := directRequestMetadataFrom(r)
 	q := &acp.DirectPolicyServicePlanRequest{ConversationId: b.conversation, RequestId: rand.Text(), RuntimeId: b.runtime, Endpoint: b.endpoint, InputJson: raw}
 	plan, err := b.plan(ctx, q)
 	if err != nil {
@@ -185,7 +191,7 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, job := range plan.Background {
-		b.enqueueBackground(job)
+		b.enqueueBackground(source.forGeneratedRequest(), job)
 	}
 	receipt := &acp.DirectPolicyServiceSettleRequest{ConversationId: b.conversation, RequestId: q.RequestId, SegmentId: plan.SegmentId}
 	settled := false
@@ -195,34 +201,44 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		}
 	}()
 	for {
-		resp, err := b.send(ctx, plan.InputJson, plan.SegmentId)
+		resp, err := b.send(ctx, source, plan.InputJson, plan.SegmentId)
 		if err != nil {
 			http.Error(w, "上游连接中断，提交结果待核实", 502)
 			return
 		}
-		if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		body := &directResponseBody{Reader: resp.Body}
+		mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+		switch {
+		case resp.StatusCode >= 200 && resp.StatusCode < 300:
 			defer resp.Body.Close()
-			streamDirect(w, resp, receipt, func() {
-				b.settle(receipt)
-				settled = true
+			relayDirectResponse(w, resp, body, func(data []byte) {
+				if recordDirectCompletion(receipt, data) {
+					b.settle(receipt)
+					settled = true
+				}
 			})
 			return
+		case resp.StatusCode < 400 || q.RejectionStatus != 0 || resp.ContentLength > directRejectionLimit || mediaType == "text/event-stream":
+			defer resp.Body.Close()
+			relayDirectResponse(w, resp, body, nil)
+			return
 		}
-		rejection, readErr := io.ReadAll(io.LimitReader(resp.Body, 65537))
+		prefix, readErr := io.ReadAll(io.LimitReader(body, directRejectionLimit+1))
+		if readErr == nil {
+			if rejection, ok := inspectDirectRejection(prefix, directResponseEncoding(resp)); ok {
+				q.RejectionStatus = uint32(resp.StatusCode)
+				q.RejectionJson = rejection
+				plan, err = b.plan(ctx, q)
+			}
+		}
+		if q.RejectionStatus == 0 || err != nil || len(plan.FocusJson) == 0 {
+			defer resp.Body.Close()
+			relayDirectResponse(w, resp, io.MultiReader(bytes.NewReader(prefix), body), nil)
+			return
+		}
 		resp.Body.Close()
-		if readErr != nil || len(rejection) > 65536 || q.RejectionStatus != 0 {
-			http.Error(w, fmt.Sprintf("上游拒绝请求 (%d)，请检查直连状态", resp.StatusCode), resp.StatusCode)
-			return
-		}
-		q.RejectionStatus = uint32(resp.StatusCode)
-		q.RejectionJson = rejection
-		plan, err = b.plan(ctx, q)
-		if err != nil || len(plan.FocusJson) == 0 {
-			http.Error(w, fmt.Sprintf("上游拒绝请求 (%d)，未换段", resp.StatusCode), resp.StatusCode)
-			return
-		}
 		receipt.SegmentId = plan.SegmentId
-		receipt.FocusResult = b.focus(ctx, plan)
+		receipt.FocusResult = b.focus(ctx, source, plan)
 		q.AfterFocus = true
 		plan, err = b.plan(ctx, q)
 		if err != nil || ctx.Err() != nil || plan.SegmentId != receipt.SegmentId {
@@ -232,40 +248,26 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Once a stream starts no response is replayed, even on a truncated tool call.
-func streamDirect(w http.ResponseWriter, resp *http.Response, receipt *acp.DirectPolicyServiceSettleRequest, complete func()) {
-	w.Header().Set("Content-Type", resp.Header.Get("Content-Type"))
-	reader := bufio.NewReader(resp.Body)
-	for {
-		line, err := reader.ReadBytes('\n')
-		if len(line) > 0 {
-			data := bytes.TrimSpace(bytes.TrimPrefix(line, []byte("data:")))
-			var event struct {
-				Type     string `json:"type"`
-				Response struct {
-					Usage struct {
-						Input  uint64 `json:"input_tokens"`
-						Output uint64 `json:"output_tokens"`
-					} `json:"usage"`
-				} `json:"response"`
-			}
-			if !receipt.Completed && bytes.Contains(data, []byte("response.completed")) && json.Unmarshal(data, &event) == nil && event.Type == "response.completed" {
-				receipt.Completed = true
-				receipt.InputTokens = event.Response.Usage.Input
-				receipt.OutputTokens = event.Response.Usage.Output
-				complete()
-			}
-			if _, writeErr := w.Write(line); writeErr != nil {
-				return
-			}
-			if len(bytes.TrimSpace(line)) == 0 {
-				_ = http.NewResponseController(w).Flush()
-			}
-		}
-		if err != nil {
-			return
-		}
+func recordDirectCompletion(receipt *acp.DirectPolicyServiceSettleRequest, data []byte) bool {
+	if receipt.Completed {
+		return false
 	}
+	var event struct {
+		Type     string `json:"type"`
+		Response struct {
+			Usage struct {
+				Input  uint64 `json:"input_tokens"`
+				Output uint64 `json:"output_tokens"`
+			} `json:"usage"`
+		} `json:"response"`
+	}
+	if json.Unmarshal(data, &event) != nil || event.Type != "response.completed" {
+		return false
+	}
+	receipt.Completed = true
+	receipt.InputTokens = event.Response.Usage.Input
+	receipt.OutputTokens = event.Response.Usage.Output
+	return true
 }
 
 func (b *directBinding) settle(receipt *acp.DirectPolicyServiceSettleRequest) {
