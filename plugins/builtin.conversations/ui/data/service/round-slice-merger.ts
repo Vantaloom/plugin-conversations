@@ -15,7 +15,7 @@ export function internEventInPool(
 ): AgentConversationFlowEvent {
   const key = eventPoolKey(protoEv.roundId, protoEv.id)
   const cached = st.eventPool.get(key)
-  if (cached && cached.rev === protoEv.rev && protoEv.rev > 0n) {
+  if (cached && cached.rev >= protoEv.rev && protoEv.rev > 0n) {
     return cached.obj
   }
   const obj = mapProtoEvent(protoEv)
@@ -64,6 +64,7 @@ export function commitStateLiveTail(st: LiveConvState): number {
   const existingIds = new Set(lastSlice.events.map((e) => e.id))
   const merged = [...lastSlice.events]
   for (const ev of st.liveTailEvents) {
+    if (ev.roundId && ev.roundId !== lastSlice.roundId) continue
     if (!existingIds.has(ev.id)) {
       merged.push(ev)
       existingIds.add(ev.id)
@@ -72,18 +73,19 @@ export function commitStateLiveTail(st: LiveConvState): number {
   const nextSlices = [...st.roundSlices]
   nextSlices[lastIdx] = { ...lastSlice, events: merged }
   st.roundSlices = nextSlices
-  st.liveTailEvents = []
+  st.liveTailEvents = st.liveTailEvents.filter((ev) => ev.roundId && ev.roundId !== lastSlice.roundId)
   return count
 }
 
 export function mergeStateLiveEvent(
   st: LiveConvState,
   ev: AgentConversationFlowEvent,
-  isPatch: boolean
+  isPatch: boolean,
+  restoring = false
 ): boolean {
   for (let s = st.roundSlices.length - 1; s >= 0; s--) {
     const slice = st.roundSlices[s]!
-    if (ev.roundId && ev.kind !== "user" && slice.roundId !== ev.roundId) {
+    if (ev.roundId && !isRoundCutUserEvent(ev) && slice.roundId !== ev.roundId) {
       continue
     }
     const idx = slice.events.findIndex((e) => e.id === ev.id)
@@ -94,8 +96,12 @@ export function mergeStateLiveEvent(
       st.roundSlices[s] = { ...slice, events: copy }
       return true
     }
+    if (restoring && !isPatch && ev.roundId === slice.roundId && !isRoundCutUserEvent(ev)) {
+      st.roundSlices[s] = { ...slice, events: [...slice.events, ev] }
+      return true
+    }
   }
-  const tailIdx = st.liveTailEvents.findIndex((e) => e.id === ev.id)
+  const tailIdx = st.liveTailEvents.findIndex((e) => e.id === ev.id && e.roundId === ev.roundId)
   if (tailIdx >= 0) {
     if (st.liveTailEvents[tailIdx] === ev) return false
     st.liveTailEvents = st.liveTailEvents.map((e, i) => (i === tailIdx ? ev : e))
@@ -135,28 +141,21 @@ export function materializeStateRoundSlice(st: LiveConvState, r: RoundSummary): 
 
   if (r.live || r.inlineEvents.length > 0) {
     const inline = r.inlineEvents.map((e) => internEventInPool(st, e))
+    const events = [lead, ...inline]
+    const inlineMidCount = inline.length - Number(inline.some((e) => e.id === r.finalReply?.id))
+    if (r.midEventCount > inlineMidCount) {
+      events.splice(1, 0, lazyRoundGroup(st, r, lead.id, inline))
+    }
     return {
       roundId: r.roundId,
       roundIndex: r.roundIndex,
-      events: [lead, ...inline],
+      events,
     }
   }
 
   const events: AgentConversationFlowEvent[] = [lead]
   if (r.midEventCount > 0) {
-    const expanded = st.expandedRounds.get(r.roundId)
-    const isLoading = st.loadingRoundIds.has(r.roundId)
-    const skelId = `roundgroup-${lead.id}`
-    events.push({
-      id: skelId,
-      kind: "roundgroup",
-      title: "",
-      lazyRoundId: r.roundId,
-      lazyLoading: isLoading,
-      durationMs: Number(r.durationMs),
-      realTokens: Number(r.totalTokens),
-      groupedEvents: expanded,
-    })
+    events.push(lazyRoundGroup(st, r, lead.id))
   }
   for (const p of r.pinnedEvents) {
     const mapped = internEventInPool(st, p)
@@ -174,5 +173,24 @@ export function materializeStateRoundSlice(st: LiveConvState, r: RoundSummary): 
     roundId: r.roundId,
     roundIndex: r.roundIndex,
     events,
+  }
+}
+
+function lazyRoundGroup(
+  st: LiveConvState,
+  round: RoundSummary,
+  leadId: string,
+  inline?: AgentConversationFlowEvent[]
+): AgentConversationFlowEvent {
+  return {
+    id: `roundgroup-${leadId}`,
+    kind: "roundgroup",
+    title: "",
+    lazyRoundId: round.roundId,
+    lazyLoading: st.loadingRoundIds.has(round.roundId),
+    durationMs: Number(round.durationMs),
+    realTokens: Number(round.totalTokens),
+    groupedEvents: st.expandedRounds.get(round.roundId),
+    ...(inline ? { lazyInlineHistory: true } : {}),
   }
 }

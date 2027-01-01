@@ -31,6 +31,7 @@ import {
 } from "./proto-mappers"
 import {
   commitStateLiveTail,
+  eventPoolKey,
   internEventInPool,
   materializeStateRoundSlice,
   mergeStateLiveEvent,
@@ -39,6 +40,7 @@ import {
 
 export class RoundWindowStore {
   private inflightLoads = new Map<string, Promise<void>>()
+  private initialDeltas = new WeakMap<LiveConvState, Map<string, { event: AgentConversationFlowEvent; patch: boolean }>>()
   private traceQueues = new Map<string, { pending: string[]; active: number }>()
   private readonly env: ConversationServiceEnv
   private readonly convStates: Map<string, LiveConvState>
@@ -84,6 +86,11 @@ export class RoundWindowStore {
   }
 
   mergeLiveEventIntoState(st: LiveConvState, ev: AgentConversationFlowEvent, isPatch: boolean): boolean {
+    const pending = this.initialDeltas.get(st)
+    if (pending) {
+      const key = eventPoolKey(ev.roundId, ev.id)
+      pending.set(key, { event: ev, patch: isPatch && (pending.get(key)?.patch ?? true) })
+    }
     return mergeStateLiveEvent(st, ev, isPatch)
   }
 
@@ -219,6 +226,10 @@ export class RoundWindowStore {
     if (this.dirStore.isRecentlyDeleted(id)) return
     if (!force && this.inflightLoads.has(id)) return this.inflightLoads.get(id)
     const st = this.ensureState(id, false)
+    const recordAtStart = st.record
+    const pending = new Map<string, { event: AgentConversationFlowEvent; patch: boolean }>()
+    this.initialDeltas.set(st, pending)
+    const isCurrent = () => this.convStates.get(id) === st && this.initialDeltas.get(st) === pending
     const task = (async () => {
       try {
         const knownNode = envNormalizeNodeId(this.env, this.resolveKnownMachine(id, st))
@@ -237,7 +248,9 @@ export class RoundWindowStore {
             { headers }
           ),
         ])
-        if (convRes.conversation) {
+        if (!isCurrent()) return
+        const recordChanged = recordAtStart !== st.record
+        if (convRes.conversation && !recordChanged) {
           const rec = this.dirStore.mapItem(convRes.conversation, knownNode)
           st.record = rec
           st.recordLoaded = true
@@ -245,8 +258,10 @@ export class RoundWindowStore {
           st.queued = convRes.queued.map(mapQueuedItem)
           this.dirStore.upsertDirRecord(rec)
         }
-        st.running = roundsRes.running
-        st.runStartedAt = roundsRes.runStartedAtUnixMs !== 0n ? Number(roundsRes.runStartedAtUnixMs) : undefined
+        if (!recordChanged) {
+          st.running = roundsRes.running
+          st.runStartedAt = roundsRes.runStartedAtUnixMs !== 0n ? Number(roundsRes.runStartedAtUnixMs) : undefined
+        }
         st.totalRounds = Number(roundsRes.pageMeta?.totalCount ?? 0n)
         st.prevCursor = roundsRes.pageMeta?.prevCursor ?? ""
         st.nextCursor = roundsRes.pageMeta?.nextCursor ?? ""
@@ -254,18 +269,26 @@ export class RoundWindowStore {
         st.hasMore = Boolean(roundsRes.pageMeta?.hasMore)
         st.liveTailEvents = []
         st.roundSlices = roundsRes.rounds.map((r) => this.materializeRoundSlice(st, r))
+        for (const [key, delta] of pending) {
+          const event = st.eventPool.get(key)?.obj ?? delta.event
+          mergeStateLiveEvent(st, event, delta.patch, true)
+        }
+        st.totalRounds = Math.max(st.totalRounds, (st.roundSlices.at(-1)?.roundIndex ?? -1) + 1)
         this.pruneEventPool(st)
         st.status = "ready"
         st.errorMessage = undefined
         this.env.invalidateConv(st)
         this.onInitialLoadReady?.(id, st)
       } catch (err) {
-        if (this.dirStore.isRecentlyDeleted(id)) return
+        if (!isCurrent() || this.dirStore.isRecentlyDeleted(id)) return
         st.status = "error"
         st.errorMessage = formatRpcError(err)
         this.env.invalidateConv(st)
       } finally {
-        this.inflightLoads.delete(id)
+        if (this.initialDeltas.get(st) === pending) {
+          this.initialDeltas.delete(st)
+          this.inflightLoads.delete(id)
+        }
       }
     })()
     this.inflightLoads.set(id, task)
@@ -421,37 +444,42 @@ export class RoundWindowStore {
       })
   }
 
-  private fetchRoundEventsPromise(id: string, roundId: string): Promise<void> {
-    if (!this.env.isLiveV3()) return Promise.resolve()
+  private async fetchRoundEventsPromise(id: string, roundId: string): Promise<void> {
+    if (!this.env.isLiveV3()) return
     const st = this.convStates.get(id)
     if (!st || st.expandedRounds.has(roundId) || st.loadingRoundIds.has(roundId)) {
-      return Promise.resolve()
+      return
     }
 
     st.loadingRoundIds.add(roundId)
     this.refreshRoundSliceSkeleton(st, roundId)
 
-    return this.env
-      .rpc()
-      .getRoundEvents(
-        create(GetRoundEventsRequestSchema, {
-          conversationId: id,
-          roundId,
-          page: create(PageRequestSchema, { limit: 1500 }),
-        }),
-        { headers: nodeHeaders(this.resolveKnownMachine(id, st)) }
-      )
-      .then((res) => {
-        const mapped = res.events.map((e) => this.internEvent(st, e))
-        st.expandedRounds.set(roundId, mapped)
-      })
-      .catch((err) => {
-        this.env.notifyError(formatRpcError(err))
-      })
-      .finally(() => {
-        st.loadingRoundIds.delete(roundId)
-        this.refreshRoundSliceSkeleton(st, roundId)
-      })
+    try {
+      const headers = nodeHeaders(this.resolveKnownMachine(id, st))
+      const events = new Map<string, ConversationEventItem>()
+      let cursor = ""
+      do {
+        const res = await this.env.rpc().getRoundEvents(
+          create(GetRoundEventsRequestSchema, {
+            conversationId: id,
+            roundId,
+            page: create(PageRequestSchema, { limit: 1500, cursor }),
+          }),
+          { headers }
+        )
+        if (this.convStates.get(id) !== st || !st.roundSlices.some((s) => s.roundId === roundId)) return
+        for (const event of res.events) events.set(event.id, event)
+        const next = res.pageMeta?.nextCursor ?? ""
+        if (next === cursor) break
+        cursor = next
+      } while (cursor)
+      st.expandedRounds.set(roundId, Array.from(events.values(), (event) => this.internEvent(st, event)))
+    } catch (err) {
+      this.env.notifyError(formatRpcError(err))
+    } finally {
+      st.loadingRoundIds.delete(roundId)
+      this.refreshRoundSliceSkeleton(st, roundId)
+    }
   }
 
   requestRoundEvents(id: string, roundId: string): void {

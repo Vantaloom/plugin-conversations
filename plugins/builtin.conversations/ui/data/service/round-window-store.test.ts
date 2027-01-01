@@ -1,5 +1,11 @@
 import assert from "node:assert/strict"
 import test from "node:test"
+import { create } from "@bufbuild/protobuf"
+import {
+  ConversationEventItemSchema,
+  ListRoundsResponseSchema,
+  RoundSummarySchema,
+} from "@vantaloom/contracts"
 
 import { DirectoryStore } from "./directory-store"
 import {
@@ -25,6 +31,96 @@ function makeRoundSlices(count: number) {
       ],
     }
   })
+}
+
+test("a stale initial window retains concurrent round appends and newer patches", async () => {
+  const response = Promise.withResolvers<ReturnType<typeof roundWindow>>()
+  const { store, st } = storeForHistory({
+    listRounds: () => response.promise,
+  })
+  const ready = store.loadConversationInitial("conv", false)
+  const oldLead = protoEvent("r0", "r0", "user")
+  const oldReply = protoEvent("reply", "r0", "assistant")
+  const append = (event: ReturnType<typeof protoEvent>, patch = false) =>
+    store.mergeLiveEventIntoState(st, store.internEvent(st, event), patch)
+  append(oldLead)
+  append(oldReply)
+  append(create(ConversationEventItemSchema, { ...oldReply, rev: 3n, title: "updated" }), true)
+  append(protoEvent("r1", "r1", "user"))
+  append(protoEvent("reply", "r1", "assistant"))
+  response.resolve(roundWindow(oldLead, [oldReply]))
+  await ready
+
+  assert.deepEqual(st.roundSlices.map((s) => [s.roundId, ...s.events.map((e) => e.title)]), [
+    ["r0", "r0", "updated"],
+    ["r1", "r1", "reply"],
+  ])
+  assert.deepEqual(st.liveTailEvents, [])
+  assert.equal(st.totalRounds, 2)
+})
+
+test("reopening a long running round exposes lazy history across response pages", async () => {
+  const events = Array.from({ length: 1502 }, (_, i) => protoEvent(`tool-${i}`, "r0", "tool"))
+  const cursors: string[] = []
+  const { store, st } = storeForHistory({
+    listRounds: async () => roundWindow(protoEvent("r0", "r0", "user"), events.slice(-120), events.length),
+    getRoundEvents: async ({ page }: { page: { cursor: string; limit: number } }) => {
+      cursors.push(page.cursor)
+      assert.equal(page.limit, 1500)
+      return page.cursor
+        ? { events: events.slice(1500) }
+        : { events: events.slice(0, 1500), pageMeta: { nextCursor: "1500", hasMore: true } }
+    },
+  })
+  await store.loadConversationInitial("conv", false)
+  assert.equal(st.roundSlices[0]!.events[1]?.lazyRoundId, "r0")
+  assert.equal(st.roundSlices[0]!.events.length, 122)
+  assert.deepEqual(cursors, [])
+  store.requestRoundEvents("conv", "r0")
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.deepEqual(cursors, ["", "1500"])
+  const group = st.roundSlices[0]!.events[1]
+  assert.equal(group?.groupedEvents?.length, events.length)
+  assert.equal(group?.groupedEvents?.[0]?.id, "tool-0")
+})
+
+test("a slow earlier fetch cannot overwrite a newer live patch", async () => {
+  const response = Promise.withResolvers<{ events: ReturnType<typeof protoEvent>[] }>()
+  const old = protoEvent("tool", "r0", "tool")
+  const { store, st } = storeForHistory({
+    listRounds: async () => roundWindow(protoEvent("r0", "r0", "user"), [old], 122),
+    getRoundEvents: () => response.promise,
+  })
+  await store.loadConversationInitial("conv", false)
+  store.requestRoundEvents("conv", "r0")
+  store.mergeLiveEventIntoState(st, store.internEvent(st, create(ConversationEventItemSchema, { ...old, rev: 3n, title: "latest" })), true)
+  response.resolve({ events: [old] })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.equal(st.expandedRounds.get("r0")?.[0]?.title, "latest")
+})
+
+function protoEvent(id: string, roundId: string, kind: string) {
+  return create(ConversationEventItemSchema, { id, roundId, kind, title: id, rev: 1n })
+}
+
+function roundWindow(leadEvent: ReturnType<typeof protoEvent>, inlineEvents: ReturnType<typeof protoEvent>[], midEventCount = 0) {
+  const round = create(RoundSummarySchema, { roundId: leadEvent.id, live: true, leadEvent, inlineEvents, midEventCount })
+  return create(ListRoundsResponseSchema, { rounds: [round], running: true, pageMeta: { totalCount: 1n } })
+}
+
+function storeForHistory(rpc: Record<string, unknown>) {
+  const env = {
+    ctx: {},
+    isLiveV3: () => true,
+    localNodeId: () => "local",
+    rpc: () => ({ getConversation: async () => ({ queued: [] }), ...rpc }),
+    invalidateDir: () => {},
+    invalidateConv: () => {},
+    notifyError: (message: string) => assert.fail(message),
+  } as unknown as ConversationServiceEnv
+  const states = new Map<string, LiveConvState>()
+  const store = new RoundWindowStore(env, states, new DirectoryStore(env, states, () => {}))
+  return { store, st: store.ensureState("conv", false) }
 }
 
 test("RoundWindowStore uses smaller window limit for remote machine conversations", async () => {
