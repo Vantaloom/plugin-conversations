@@ -182,6 +182,7 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		timingID(b.conversation), timingID(round), timingID(q.RequestId), time.Since(started).Milliseconds())
 	plan, err := b.plan(ctx, q)
 	if err != nil {
+		b.host.env.ReportError("acp.policy.plan", err)
 		http.Error(w, "直连策略拒绝请求："+err.Error(), 422)
 		return
 	}
@@ -199,6 +200,7 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		networkStarted := time.Now()
 		resp, err := b.send(ctx, source, plan.InputJson, plan.SegmentId)
 		if err != nil {
+			b.host.env.ReportError("acp.upstream.send", err)
 			b.logDirectTiming(q.RequestId, "upstream_request_failed", networkStarted)
 			http.Error(w, "上游连接中断，提交结果待核实", 502)
 			return
@@ -300,6 +302,7 @@ func (b *directBinding) settle(receipt *acp.DirectPolicyServiceSettleRequest) {
 	defer b.host.markManaged()
 	res, err := b.policy.Settle(ctx, connect.NewRequest(receipt))
 	if err != nil {
+		b.host.env.ReportError("acp.policy.settle", err)
 		b.logDirectTiming(receipt.RequestId, "policy_settle_failed", started)
 		log.Print("[acp-host] direct response settlement unconfirmed")
 		return

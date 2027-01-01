@@ -15,7 +15,6 @@ import (
 	"vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1/conversationsv1connect"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/loomnet/v1/loomnetv1connect"
 	"vantaloom.dev/sdk/go/plugin"
-	"vantaloom.dev/sdk/go/transport"
 )
 
 // Mount starts core.orchestration.
@@ -53,7 +52,7 @@ func Mount(env plugin.RuntimeEnv, scope *plugin.Scope, mux *http.ServeMux) error
 	scope.Go("orchestration.directory", watch.Run)
 	scope.Go("orchestration.settle", h.Run)
 
-	path, handler := harnessv1connect.NewHarnessCapabilityServiceHandler(h, transport.DefaultHandlerOptions()...)
+	path, handler := harnessv1connect.NewHarnessCapabilityServiceHandler(h, env.HandlerOptions()...)
 	mux.Handle(path, handler)
 	return nil
 }

@@ -35,7 +35,7 @@ func Mount(env plugin.RuntimeEnv, scope *plugin.Scope, mux *http.ServeMux) error
 	scope.OnDispose(env.StayAwakeContext(scope.Context(), "task-mode: follow conversation deletions"))
 	scope.Go("task-mode.directory", service.NewDirectoryWatch(conv, svc).Run)
 
-	opts := transport.DefaultHandlerOptions()
+	opts := env.HandlerOptions()
 	path, h := task_modev1connect.NewTaskModeServiceHandler(svc, opts...)
 	mux.Handle(path, h)
 	capPath, capH := harnessv1connect.NewHarnessCapabilityServiceHandler(svc.Capability(), opts...)

@@ -15,7 +15,6 @@ import (
 	"vantaloom.dev/proto/gen/vantaloom/resources/v1/resourcesv1connect"
 	"vantaloom.dev/proto/gen/vantaloom/storage/v1/storagev1connect"
 	"vantaloom.dev/sdk/go/plugin"
-	"vantaloom.dev/sdk/go/transport"
 )
 
 // Mount starts builtin.acp.
@@ -60,16 +59,16 @@ func Mount(env plugin.RuntimeEnv, scope *plugin.Scope, mux *http.ServeMux) error
 		}
 	})
 
-	path, h := acp_hostv1connect.NewAcpHostServiceHandler(svc, transport.DefaultHandlerOptions()...)
+	path, h := acp_hostv1connect.NewAcpHostServiceHandler(svc, env.HandlerOptions()...)
 	mux.Handle(path, h)
 	// Cross-machine sub-agent delegation for 3rd-party ACP agents (`vantaloom_remote_subagent`).
-	capPath, capHandler := harnessv1connect.NewHarnessCapabilityServiceHandler(service.NewCapabilityHandler(svc), transport.DefaultHandlerOptions()...)
+	capPath, capHandler := harnessv1connect.NewHarnessCapabilityServiceHandler(service.NewCapabilityHandler(svc), env.HandlerOptions()...)
 	mux.Handle(capPath, capHandler)
 	// Storage usage (L53): reached through the `storage.usage.acp-host` capability, not a route.
-	usagePath, usageHandler := storagev1connect.NewStorageUsageProviderServiceHandler(service.NewStorageUsage(svc), transport.DefaultHandlerOptions()...)
+	usagePath, usageHandler := storagev1connect.NewStorageUsageProviderServiceHandler(service.NewStorageUsage(svc), env.HandlerOptions()...)
 	mux.Handle(usagePath, usageHandler)
 	// Process ownership (L50 / L51): reached through the `resources.processes.acp-host` capability.
-	ownerPath, ownerHandler := resourcesv1connect.NewProcessOwnerServiceHandler(service.NewProcessOwner(svc), transport.DefaultHandlerOptions()...)
+	ownerPath, ownerHandler := resourcesv1connect.NewProcessOwnerServiceHandler(service.NewProcessOwner(svc), env.HandlerOptions()...)
 	mux.Handle(ownerPath, ownerHandler)
 	return nil
 }

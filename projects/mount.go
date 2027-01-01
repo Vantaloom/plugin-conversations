@@ -17,7 +17,6 @@ import (
 	"vantaloom.dev/proto/gen/vantaloom/plugins/session_files/v1/session_filesv1connect"
 	"vantaloom.dev/proto/gen/vantaloom/storage/v1/storagev1connect"
 	"vantaloom.dev/sdk/go/plugin"
-	"vantaloom.dev/sdk/go/transport"
 )
 
 // Mount starts builtin.projects.
@@ -35,7 +34,7 @@ func Mount(env plugin.RuntimeEnv, scope *plugin.Scope, mux *http.ServeMux) error
 	scope.OnDispose(env.StayAwakeContext(scope.Context(), "projects: rosters follow the sessions"))
 	scope.Go("projects.directory", service.NewDirectoryWatch(conv, svc).Run)
 
-	opts := transport.DefaultHandlerOptions()
+	opts := env.HandlerOptions()
 	path, h := projectsv1connect.NewProjectsServiceHandler(svc, opts...)
 	mux.Handle(path, h)
 	// Reached through capabilities, not routes: the tools (harness), the turn context (acp-host), storage (settings).

@@ -8,7 +8,6 @@ import (
 	"vantaloom.dev/plugins/conversations/harness/service"
 	"vantaloom.dev/proto/gen/vantaloom/harness/v1/harnessv1connect"
 	"vantaloom.dev/sdk/go/plugin"
-	"vantaloom.dev/sdk/go/transport"
 )
 
 // Mount starts core.harness.
@@ -22,7 +21,7 @@ func Mount(env plugin.RuntimeEnv, scope *plugin.Scope, mux *http.ServeMux) error
 	svc.StartReactiveWatcher(scope)
 	scope.Effect("harness.close", func() { _ = svc.Close() })
 
-	path, handler := harnessv1connect.NewHarnessServiceHandler(svc, transport.DefaultHandlerOptions()...)
+	path, handler := harnessv1connect.NewHarnessServiceHandler(svc, env.HandlerOptions()...)
 	mux.Handle(path, handler)
 	return nil
 }

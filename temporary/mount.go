@@ -35,7 +35,7 @@ func Mount(env plugin.RuntimeEnv, scope *plugin.Scope, mux *http.ServeMux) error
 	scope.OnDispose(env.StayAwakeContext(scope.Context(), "temporary conversations cleanup"))
 	scope.Go("temporary-conversations.loop", svc.Run)
 
-	path, h := temporary_conversationsv1connect.NewTemporaryConversationsServiceHandler(svc, transport.DefaultHandlerOptions()...)
+	path, h := temporary_conversationsv1connect.NewTemporaryConversationsServiceHandler(svc, env.HandlerOptions()...)
 	mux.Handle(path, h)
 	return nil
 }

@@ -405,6 +405,7 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		timingID(s.conversationID), timingID(round), ts.seq, promptReturned.UnixMilli(), promptReturned.Sub(promptStarted).Milliseconds(),
 		gap, flushWait.Milliseconds(), promptErr != nil)
 	if promptErr != nil || promptRes.StopReason == "cancelled" {
+		s.host.env.ReportError("acp.prompt", promptErr)
 		s.settlePrompt(ts, history)
 	}
 

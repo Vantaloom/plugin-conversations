@@ -14,7 +14,6 @@ import (
 	"vantaloom.dev/proto/gen/vantaloom/plugins/loomnet/v1/loomnetv1connect"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/workspace_files/v1/workspace_filesv1connect"
 	"vantaloom.dev/sdk/go/plugin"
-	"vantaloom.dev/sdk/go/transport"
 )
 
 // Mount starts builtin.artifacts.
@@ -28,7 +27,7 @@ func Mount(env plugin.RuntimeEnv, _ *plugin.Scope, mux *http.ServeMux) error {
 		capSvc.Harness = harnessv1connect.NewHarnessServiceClient(env.CapabilityClient("harness"), env.KernelURL)
 		capSvc.LoomNet = loomnetv1connect.NewLoomNetServiceClient(env.CapabilityClient("loomnet"), env.KernelURL)
 	}
-	path, h := harnessv1connect.NewHarnessCapabilityServiceHandler(capSvc, transport.DefaultHandlerOptions()...)
+	path, h := harnessv1connect.NewHarnessCapabilityServiceHandler(capSvc, env.HandlerOptions()...)
 	mux.Handle(path, h)
 	return nil
 }

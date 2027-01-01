@@ -12,7 +12,6 @@ import (
 	"vantaloom.dev/proto/gen/vantaloom/plugins/session_files/v1/session_filesv1connect"
 	"vantaloom.dev/proto/gen/vantaloom/storage/v1/storagev1connect"
 	"vantaloom.dev/sdk/go/plugin"
-	"vantaloom.dev/sdk/go/transport"
 )
 
 // Mount starts builtin.conversations.
@@ -31,10 +30,10 @@ func Mount(env plugin.RuntimeEnv, scope *plugin.Scope, mux *http.ServeMux) error
 	scope.OnDispose(func() {
 		_ = svc.Close()
 	})
-	path, h := conversationsv1connect.NewConversationsServiceHandler(svc, transport.DefaultHandlerOptions()...)
+	path, h := conversationsv1connect.NewConversationsServiceHandler(svc, env.HandlerOptions()...)
 	mux.Handle(path, h)
 	// Storage usage (L53): reached through the `storage.usage.conversations` capability, not a route.
-	usagePath, usageHandler := storagev1connect.NewStorageUsageProviderServiceHandler(service.NewStorageUsage(svc), transport.DefaultHandlerOptions()...)
+	usagePath, usageHandler := storagev1connect.NewStorageUsageProviderServiceHandler(service.NewStorageUsage(svc), env.HandlerOptions()...)
 	mux.Handle(usagePath, usageHandler)
 	return nil
 }
