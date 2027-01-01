@@ -277,6 +277,9 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 			// A phase set before the row existed (danger_reflection.go MarkToolCallPhase).
 			pendingPhase := s.pendingPhases[u.ToolCallID]
 			delete(s.pendingPhases, u.ToolCallID)
+			if pendingPhase == "" {
+				pendingPhase = acpToolPhase(u.Status)
+			}
 			if profile.IsSubagentDispatch(assim.OriginTool) {
 				if s.dispatches == nil {
 					s.dispatches = make(map[string]subagentDispatchRow)
@@ -389,6 +392,9 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 			DurationMs:     &durMs,
 			FinalFlush:     final,
 		}
+		if phase := acpToolPhase(u.Status); phase != "" {
+			patch.ToolPhase = &phase
+		}
 		if rawInStr != "" {
 			patch.RawInput = &rawInStr
 		}
@@ -464,6 +470,21 @@ func (s *managedACPSession) handleSessionUpdate(u acp.NormalizedUpdate) {
 
 	default:
 		s.mu.Unlock()
+	}
+}
+
+// ACP pending and in_progress both keep the call open, but only the latter
+// confirms execution. Content-only updates must preserve the previous phase.
+func acpToolPhase(status string) string {
+	switch status {
+	case "pending", "queued":
+		return "queued"
+	case "in_progress", "executing":
+		return "executing"
+	case "preparing":
+		return "preparing"
+	default:
+		return ""
 	}
 }
 

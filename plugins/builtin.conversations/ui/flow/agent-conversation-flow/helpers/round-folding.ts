@@ -1,14 +1,13 @@
 import { isRoundCutUserEvent } from "../../../modules/conversation-data/round-cut"
 import { isBackgroundWakeNote } from "../note-folding"
 import { foldPlans } from "./plan-folding"
-import { reflectingPhrase } from "./reflection-phase"
+import { deriveStatusTail } from "./status-tail"
 import {
   formatTokenCount,
   roundPillTitle,
   roundTokenTotal,
 } from "../round-pill"
 import {
-  getFileDisplayName,
   type AgentConversationFlowEvent,
   type AgentConversationFlowEventKind,
 } from "../types"
@@ -132,60 +131,9 @@ function replyRowKey(userEvent: AgentConversationFlowEvent): string {
   return `reply-${userEvent.id}`
 }
 
-function activityPhrase(event: AgentConversationFlowEvent): string {
-  if (event.toolPhase === "reflecting") return reflectingPhrase(event)
-  const label = event.actionLabel?.trim()
-  const names = (event.files ?? [])
-    .map((file) => getFileDisplayName((file.name || file.path || "").replace(/[\\/]+$/, "")))
-    .filter(Boolean)
-  switch (event.kind) {
-    case "assistant":
-    case "done":
-      return t(NS, "kind.reply")
-    case "thought":
-      return t(NS, "kind.thinking")
-    case "compression":
-      return event.status === "running" || event.isStreaming === true
-        ? t(NS, "plan.compact")
-        : t(NS, "kind.thinking")
-    case "search":
-      return t(NS, "activity.search", { query: event.title })
-    case "read":
-      if (label === t(NS, "verb.explore")) {
-        const folder = event.files?.[0]
-        return t(NS, "activity.explore", {
-          target: (folder?.name || folder?.path || event.title).replace(/[\\/]+$/, ""),
-        })
-      }
-      return t(NS, "activity.read", { target: names.join(", ") || event.title })
-    case "change":
-      return `${label || t(NS, "activity.editDefault")} ${names.join(", ") || event.title}`
-    case "tool":
-      return event.shellMeta
-        ? t(NS, "activity.run", { cmd: (event.shellMeta.command ?? event.title).trim() })
-        : `${label || t(NS, "activity.callDefault")} ${event.title}`.trim()
-    case "subagent":
-      return t(NS, "activity.subagent", { title: event.title })
-    case "system-note":
-      if (event.noteKind === "mail") {
-        return t(NS, "activity.readMail", {
-          from: event.mailFrom?.trim() || t(NS, "activity.otherSession"),
-        })
-      }
-      return `${label || t(NS, "activity.handleDefault")} ${event.title ?? ""}`.trim()
-    default:
-      return `${label || t(NS, "activity.handleDefault")} ${event.title ?? ""}`.trim()
-  }
-}
-
-function liveActivityLabel(segment: AgentConversationFlowEvent[]): string {
-  // 有调用在等批准：整轮都停在它上面，它也还没开始跑，不写「正在运行」。
-  const waiting = segment.find((event) => event.toolPhase === "approving")
-  if (waiting) return t(NS, "activity.awaitApproval", { target: (waiting.shellMeta?.command ?? waiting.title ?? "").trim() })
-  const last = segment[segment.length - 1]
-  return t(NS, "activity.inProgress", {
-    phrase: last ? activityPhrase(last) : t(NS, "kind.thinking"),
-  })
+function liveActivityLabel(segment: AgentConversationFlowEvent[]): string | undefined {
+  const tail = deriveStatusTail(segment)
+  return tail.mode === "working" ? tail.label : undefined
 }
 
 function isWakeMailAnchor(event: AgentConversationFlowEvent): boolean {
@@ -197,7 +145,8 @@ function buildLiveRound(
   segment: AgentConversationFlowEvent[],
   roundTokens?: ReadonlyMap<string, number>,
   leadInGroup = false,
-  isAnchor: (event: AgentConversationFlowEvent) => boolean = isFlowAnchorEvent
+  isAnchor: (event: AgentConversationFlowEvent) => boolean = isFlowAnchorEvent,
+  liveActivity?: string
 ): AgentConversationFlowEvent[] {
   let replyIdx = -1
   for (let k = segment.length - 1; k >= 0; k--) {
@@ -222,7 +171,7 @@ function buildLiveRound(
     out.push({
       ...makeRoundGroupEvent(work, userEvent, 0, realTokens, [userEvent.createdAt]),
       liveRound: true,
-      liveActivity: liveActivityLabel(work),
+      liveActivity: liveActivity ?? liveActivityLabel(segment),
       liveStartedAt: userEvent.createdAt,
     })
   }
@@ -231,11 +180,13 @@ function buildLiveRound(
     (leadInGroup ? 1 : 0) +
     segment.filter((event) => event.kind === "system-note" && event.noteKind === "mail").length
   const reply = replyIdx >= 0 ? segment[replyIdx]! : undefined
+  const replyActivity = work.length === 0 ? liveActivity : undefined
   out.push(
     reply
-      ? { ...reply, rowKey: replyRowKey(userEvent), liveRound: true, roundMailCount: mailCount }
+      ? { ...reply, rowKey: replyRowKey(userEvent), liveRound: true, roundMailCount: mailCount, liveActivity: replyActivity }
       : {
           id: `live-${userEvent.id}`,
+          liveActivity: replyActivity,
           rowKey: replyRowKey(userEvent),
           kind: "assistant",
           title: "",
@@ -276,6 +227,7 @@ export function buildRoundGroups(
   roundTokens?: ReadonlyMap<string, number>,
   options?: {
     running?: boolean
+    liveActivity?: string
     foldOf?: FlowFoldOf
     /** 懒加载进来的一轮子事件要过的显示管线（过滤、并审批 / 思考、计划、错误标注）——和主列表同一条。 */
     prepareLoaded?: (events: readonly AgentConversationFlowEvent[]) => AgentConversationFlowEvent[]
@@ -305,7 +257,7 @@ export function buildRoundGroups(
     const segment = events.slice(i + 1, j)
 
     if (options?.running && j === events.length) {
-      out.push(...buildLiveRound(current, segment, roundTokens, leadInGroup, isAnchor))
+      out.push(...buildLiveRound(current, segment, roundTokens, leadInGroup, isAnchor, options.liveActivity))
       i = j
       continue
     }

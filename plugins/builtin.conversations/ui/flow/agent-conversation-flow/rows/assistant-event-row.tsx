@@ -164,6 +164,7 @@ export function AssistantEventRow({
                 >
                   <span className="vtl-msg-name">{identity!.name}</span>
                 </Hint>
+                {live && event.liveActivity ? <span className="vtl-msg-time">{event.liveActivity}</span> : null}
                 {hasTime ? (
                   <Hint label={event.modelLabel?.trim() || undefined} side="top">
                     <span className="vtl-msg-time">

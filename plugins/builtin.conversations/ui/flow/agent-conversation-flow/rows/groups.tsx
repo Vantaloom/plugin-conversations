@@ -184,7 +184,7 @@ function RoundGroupLine({
           {live ? (
             open && !detached ? (
               <span className="truncate">
-                {_t("phase.working")} <LiveElapsed startedAt={event.liveStartedAt} />
+                {event.liveActivity ?? _t("phase.working")} <LiveElapsed startedAt={event.liveStartedAt} />
               </span>
             ) : (
               <FadeText className="vtl-agent-round-live">
@@ -298,7 +298,7 @@ function RoundStatusLine({ event }: { event: AgentConversationFlowEvent }) {
       <div className="vtl-agent-round-status">
         {event.liveRound ? (
           <>
-            <span className="vtl-shiny-text">{_t("phase.working")}</span> <LiveElapsed startedAt={event.liveStartedAt} />
+            <span className="vtl-shiny-text">{event.liveActivity ?? _t("phase.working")}</span> <LiveElapsed startedAt={event.liveStartedAt} />
           </>
         ) : (
           event.title

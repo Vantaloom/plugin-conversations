@@ -21,7 +21,7 @@ export function toolLineState(event: AgentConversationFlowEvent, running: boolea
   if (event.toolPhase === "reflecting") return "reflecting"
   if (event.toolPhase === "reflection-cancelled") return "error"
   // 等批准的命令还没开始跑：不泛光。
-  if (!event.shellMeta || event.toolPhase === "approving") return undefined
+  if (!event.shellMeta || event.toolPhase === "approving" || event.toolPhase === "queued" || event.toolPhase === "preparing") return undefined
   if (running) return "running"
   return event.status === "failed" ? "error" : undefined
 }

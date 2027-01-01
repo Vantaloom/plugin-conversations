@@ -88,7 +88,8 @@ test("while a call waits for approval nothing says it is running", () => {
     const live = (list: AgentConversationFlowEvent[]) =>
       buildRoundGroups(foldLeads(list), new Set(), undefined, { running: true }).find((e) => e.liveActivity)?.liveActivity
     assert.equal(live(events), "等你批准 pnpm i")
-    assert.equal(live([user, events[1]!, approval("done")]), "正在运行 pnpm i")
+    assert.equal(live([user, events[1]!, approval("done")]), "等待工具状态")
+    assert.equal(live([user, { ...events[1]!, toolPhase: "executing" }, approval("done")]), "正在运行 pnpm i")
     // 后面又发了别的调用：还是先写等批准的那条。
     const read: AgentConversationFlowEvent = { id: "rd", kind: "read", title: "a.ts", roundId: "r1", status: "running" }
     assert.equal(live([...events, read]), "等你批准 pnpm i")

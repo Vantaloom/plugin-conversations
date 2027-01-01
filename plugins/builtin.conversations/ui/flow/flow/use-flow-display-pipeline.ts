@@ -72,10 +72,12 @@ export function useFlowDisplayPipeline({
   const renderedEvents = React.useMemo(() => prepareEvents(events), [events, prepareEvents])
 
   const flowIdentity = React.useContext(FlowIdentityContext)
-  const statusTail = React.useMemo(() => {
-    const tail = running ? deriveStatusTail(events, modelActivity) : null
-    return flowIdentity && tail?.mode === "working" ? null : tail
-  }, [running, events, modelActivity, flowIdentity, _t])
+  const tail = React.useMemo(
+    () => running ? deriveStatusTail(events, modelActivity) : null,
+    [running, events, modelActivity, _t]
+  )
+  const statusTail = flowIdentity && tail?.mode === "working" ? null : tail
+  const liveActivity = tail?.mode === "working" ? tail.label : undefined
 
   const finalReplyIds = React.useMemo(() => {
     const ids = new Set<string>()
@@ -107,10 +109,11 @@ export function useFlowDisplayPipeline({
         ? renderedEvents
         : buildRoundGroups(renderedEvents, finalReplyIds, roundTokens, {
             running,
+            liveActivity,
             foldOf,
             prepareLoaded: prepareEvents,
           }),
-    [renderedEvents, finalReplyIds, editing, roundTokens, running, foldOf, prepareEvents, _t]
+    [renderedEvents, finalReplyIds, editing, roundTokens, running, foldOf, prepareEvents, liveActivity, _t]
   )
   const foldedEvents = React.useMemo(
     () =>

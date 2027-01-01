@@ -21,6 +21,36 @@ const cmd = (patch: Partial<AgentConversationFlowEvent>) =>
     ...patch,
   }) as unknown as AgentConversationFlowEvent
 
+test("实时状态只展示当前轮实际开始的调用，并保留并发审批和重试", () => {
+  const unregister = registerMessages(NS, MESSAGES)
+  setLocale("zh")
+  try {
+    const label = (events: AgentConversationFlowEvent[], model?: string) => {
+      const tail = deriveStatusTail(events, model)
+      return tail.mode === "working" ? tail.label : tail.mode
+    }
+    const running = cmd({ toolPhase: "executing", shellMeta: { command: "ls" } })
+    const done = cmd({ id: "other", status: "done", toolPhase: "executing" })
+    const approval = cmd({ kind: "approval", status: "pending" })
+    assert.equal(label([]), "等待上游回应")
+    assert.equal(label([], "tool-arguments"), "等待工具调用参数接收完整")
+    assert.equal(label([cmd({ toolPhase: "preparing" })]), "等待工具调用参数接收完整")
+    assert.equal(label([cmd({ toolPhase: "queued" })]), "工具排队中")
+    assert.equal(label([approval, running], "waiting"), "等待工具审批")
+    assert.equal(label([running, done]), "正在运行 ls")
+    assert.equal(label([done]), "等待上游回应")
+    assert.equal(label([approval, cmd({ kind: "user" })]), "等待上游回应")
+    assert.equal(label([cmd({ kind: "assistant", isStreaming: true })]), "输出中")
+    assert.equal(label([cmd({ kind: "assistant", status: "done" })]), "等待智能体结束本轮")
+    assert.equal(label([cmd({ kind: "error", status: "retried" })]), "retry")
+    setLocale("en")
+    assert.equal(label([done]), "Waiting for upstream response")
+  } finally {
+    setLocale("zh")
+    unregister()
+  }
+})
+
 test("工具行：反思中黄、取消红、放行平常加勾", () => {
   assert.equal(toolLineState(cmd({ toolPhase: "reflecting" }), true), "reflecting")
   assert.equal(toolLineState(cmd({ toolPhase: "reflection-cancelled", status: "failed" }), false), "error")
