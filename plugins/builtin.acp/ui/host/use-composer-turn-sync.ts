@@ -104,8 +104,10 @@ export function useComposerOptionSyncAndPendingTurn({
   composerProps,
   record,
   running,
+  selectionReady,
+  selectedModeId,
+  repairLegacyAuto,
   autoModeAvailable,
-  filteredPermissionModes,
   effectivePermissionModeId,
   effectiveModelId,
   hasExplicitPoolLock,
@@ -124,8 +126,10 @@ export function useComposerOptionSyncAndPendingTurn({
   composerProps: AgentInputComposerProps
   record: ConversationRecord
   running: boolean
+  selectionReady: boolean
+  selectedModeId: string
+  repairLegacyAuto: boolean
   autoModeAvailable: boolean
-  filteredPermissionModes: readonly AgentInputOption[] | undefined
   effectivePermissionModeId: string | undefined
   effectiveModelId: string | undefined
   hasExplicitPoolLock: boolean
@@ -144,25 +148,6 @@ export function useComposerOptionSyncAndPendingTurn({
 } {
   const formatErrRef = React.useRef(formatErrorToast)
   formatErrRef.current = formatErrorToast
-
-  const onPermissionModeChangeRef = React.useRef(composerProps.onPermissionModeChange)
-  onPermissionModeChangeRef.current = composerProps.onPermissionModeChange
-  React.useEffect(() => {
-    if (
-      !effectivePermissionModeId ||
-      effectivePermissionModeId === composerProps.permissionModeId
-    ) {
-      return
-    }
-    const opt = filteredPermissionModes?.find((m) => m.id === effectivePermissionModeId)
-    if (opt) {
-      onPermissionModeChangeRef.current?.(opt.id, opt)
-    }
-  }, [
-    composerProps.permissionModeId,
-    effectivePermissionModeId,
-    filteredPermissionModes,
-  ])
 
   const onModelChangeRef = React.useRef(composerProps.onModelChange)
   onModelChangeRef.current = composerProps.onModelChange
@@ -253,31 +238,32 @@ export function useComposerOptionSyncAndPendingTurn({
     [dynamicEfforts]
   )
   const appliedTurn = startingWith ?? recordTurn
+  const nextTurn = React.useMemo(() => ({ ...selectedTurn, modeId: selectedModeId }), [selectedTurn, selectedModeId])
   const pendingSettings = React.useMemo(
     () =>
-      pendingTurnSettings(running, selectedTurn, appliedTurn, {
+      pendingTurnSettings(running, nextTurn, appliedTurn, {
         hasActiveBaseline,
         defaultEffortLevel,
         hasDefaultOption,
       }),
-    [appliedTurn, defaultEffortLevel, hasActiveBaseline, hasDefaultOption, running, selectedTurn]
+    [appliedTurn, defaultEffortLevel, hasActiveBaseline, hasDefaultOption, running, nextTurn]
   )
 
-  const selectedTurnKey = JSON.stringify(selectedTurn)
+  const selectedTurnKey = JSON.stringify(nextTurn)
   const appliedTurnRef = React.useRef(appliedTurn)
   appliedTurnRef.current = appliedTurn
   React.useEffect(() => {
-    if (!isConnectV1 || !service?.setNextTurnSettings) return
+    if (!isConnectV1 || !selectionReady || !service?.setNextTurnSettings) return
     const last = service.getLastPushedTurnSettings?.(convId)
     if (last === selectedTurnKey) return
     const picked = JSON.parse(selectedTurnKey) as TurnSettings
     service.setLastPushedTurnSettings?.(convId, selectedTurnKey)
-    if (last === undefined && sameTurnSettings(picked, appliedTurnRef.current)) return
+    if (last === undefined && !repairLegacyAuto && sameTurnSettings(picked, appliedTurnRef.current)) return
     service.setNextTurnSettings(convId, picked, machineId).catch((err) => {
       service.setLastPushedTurnSettings?.(convId, null)
       toast.error(formatErrRef.current(err instanceof Error ? err.message : String(err)))
     })
-  }, [convId, isConnectV1, machineId, selectedTurnKey, service])
+  }, [convId, isConnectV1, machineId, repairLegacyAuto, selectedTurnKey, selectionReady, service])
 
   const markStartingWithSelectedTurn = React.useCallback(() => {
     setStartingWith(selectedTurn)

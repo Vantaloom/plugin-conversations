@@ -10,11 +10,14 @@ import { useManagedPlugins, useWorkbench } from "@vantaloom/workbench-kernel"
 import type { AgentInputAttachment } from "../../../../builtin.conversations/ui/modules/composer/api"
 
 export const SESSION_FILES_SERVICE = "sessionFiles"
+export { restoredPermissionMode } from "./permission"
 
 /** 输入框选项（模式、模型、推理强度），随草稿落盘。 */
 export interface ComposerOptions {
   modelId?: string
   permissionModeId?: string
+  /** True only after the user picked a mode from the menu. Older drafts may contain an automatic default. */
+  permissionModePicked?: boolean
   effort?: string
 }
 
