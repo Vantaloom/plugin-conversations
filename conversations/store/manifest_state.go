@@ -112,6 +112,7 @@ func readManifestDirWithNode(convDir, selfNodeID string) (*convEntry, error) {
 		machinePathsFromDisk(h.RemoteWorkspaces),
 		h.AccessibleMachineIDs,
 		selfNodeID,
+		nil,
 	)
 	hdr := &conversationsv1.ConversationItem{
 		Id:                       h.ID,

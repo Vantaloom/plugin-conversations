@@ -135,11 +135,11 @@ func (e *Engine) UpdateConversation(req *conversationsv1.UpdateConversationReque
 			rawRemote,
 			rawAcc,
 			e.nodeID,
+			routes,
 		)
 		h.WorkspaceRoots = localRoots
 		h.RemoteWorkspaces = remoteMounts
 		h.AccessibleMachineIds = accessibleMachines
-		e.applyHubRoutes(h, routes)
 	}
 	if req.GetReplacePullRequests() {
 		h.PullRequests = slices.Clone(req.GetPullRequests())

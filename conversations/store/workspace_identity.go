@@ -1,7 +1,6 @@
 package store
 
 import (
-	"path/filepath"
 	"slices"
 
 	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
@@ -48,32 +47,7 @@ func (e *Engine) applyHubRoutes(c *conversationsv1.ConversationItem, routes map[
 	if len(routes) == 0 || c == nil {
 		return
 	}
-	// The native roots field grants read-write access. Read-only (including a
-	// read-only entry duplicated under a different spelling) cannot move there.
-	readOnly := make(map[string]bool)
-	for _, m := range c.GetRemoteWorkspaces() {
-		if routes[m.GetNodeId()] == e.nodeID && m.GetReadOnly() {
-			readOnly[filepath.Clean(m.GetPath())] = true
-		}
-	}
-	changed := false
-	for _, m := range c.GetRemoteWorkspaces() {
-		target := routes[m.GetNodeId()]
-		if target == "" || (target == e.nodeID && (!filepath.IsAbs(m.GetPath()) || readOnly[filepath.Clean(m.GetPath())])) {
-			continue
-		}
-		m.NodeId = target
-		changed = true
-	}
-	for i, id := range c.GetAccessibleMachineIds() {
-		if target := routes[id]; target != "" {
-			c.AccessibleMachineIds[i] = target
-			changed = true
-		}
-	}
-	if changed {
-		c.WorkspaceRoots, c.RemoteWorkspaces, c.AccessibleMachineIds = canonicalizeConversationWorkspaces(
-			c.WorkspaceRoots, c.RemoteWorkspaces, c.AccessibleMachineIds, e.nodeID,
-		)
-	}
+	c.WorkspaceRoots, c.RemoteWorkspaces, c.AccessibleMachineIds = canonicalizeConversationWorkspaces(
+		c.WorkspaceRoots, c.RemoteWorkspaces, c.AccessibleMachineIds, e.nodeID, routes,
+	)
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,6 +14,7 @@ import (
 
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
+	"vantaloom.dev/sdk/go/node"
 )
 
 // Turn context: text other plugins hand every agent at the start of a user turn — the skill list
@@ -226,11 +228,16 @@ func (s *managedACPSession) setReadableDirs(key string, dirs []string) {
 	s.readableDirsBy[key] = slices.Clone(dirs)
 }
 
-// readableDirs is every folder the providers named, each once.
+// readableDirs contains provider folders and local read-only mounts.
 func (s *managedACPSession) readableDirs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []string
+	for _, mount := range s.remoteMounts {
+		if mount.GetReadOnly() && node.IsLocal(mount.GetNodeId(), s.nodeID) && filepath.IsAbs(mount.GetPath()) {
+			out = append(out, mount.GetPath())
+		}
+	}
 	for _, key := range slices.Sorted(maps.Keys(s.readableDirsBy)) {
 		for _, d := range s.readableDirsBy[key] {
 			if d = strings.TrimSpace(d); d != "" && !slices.Contains(out, d) {

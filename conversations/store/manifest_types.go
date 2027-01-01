@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"hash/fnv"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -205,11 +206,29 @@ func canonicalizeConversationWorkspaces(
 	explicitRemote []*commonv1.MachinePath,
 	rawAccessible []string,
 	selfNodeID string,
+	routes map[string]string,
 ) (localRoots []string, remoteMounts []*commonv1.MachinePath, accessibleMachines []string) {
 	localRoots, remoteMounts, _ = node.PartitionWorkspaces(rawRoots, explicitRemote, selfNodeID)
+	resolve := func(id string) string {
+		if target := routes[id]; target != "" {
+			return target
+		}
+		return id
+	}
+	// Merge equivalent mounts before deriving legacy URI grants. The URI
+	// and its explicit read-only restriction may use different aliases.
+	if len(routes) > 0 {
+		for _, mount := range remoteMounts {
+			target := resolve(mount.NodeId)
+			if target != selfNodeID || filepath.IsAbs(mount.Path) {
+				mount.NodeId = target
+			}
+		}
+		localRoots, remoteMounts, _ = node.PartitionWorkspaces(localRoots, remoteMounts, selfNodeID)
+	}
 	seen := make(map[string]bool, len(rawAccessible)+len(rawRoots))
 	addMachine := func(raw string) {
-		n := node.NormalizeID(raw)
+		n := resolve(node.NormalizeID(raw))
 		if node.IsLocal(n, selfNodeID) || seen[n] {
 			return
 		}
@@ -221,7 +240,8 @@ func canonicalizeConversationWorkspaces(
 	}
 	for _, raw := range rawRoots {
 		nID, p, isRem := node.ParseWorkspaceURI(raw, selfNodeID)
-		if !isRem {
+		nID = resolve(nID)
+		if !isRem || node.IsLocal(nID, selfNodeID) {
 			continue
 		}
 		// Only legacy writable `machine://` entries in WorkspaceRoots imply machine access; if an explicit RemoteWorkspaces

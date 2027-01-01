@@ -112,9 +112,25 @@ func TestConversationWorkspaceIdentity(t *testing.T) {
 	c := created.Msg.GetConversation()
 	mounts := c.GetRemoteWorkspaces()
 	if !slices.Equal(c.GetWorkspaceRoots(), []string{root}) || !slices.Equal(c.GetAccessibleMachineIds(), []string{unknownHub}) ||
-		len(mounts) != 2 || mounts[0].GetPath() != readOnly || !mounts[0].GetReadOnly() || mounts[0].GetLabel() != "archive" ||
+		len(mounts) != 2 || mounts[0].GetNodeId() != selfID || mounts[0].GetPath() != readOnly || !mounts[0].GetReadOnly() || mounts[0].GetLabel() != "archive" ||
 		mounts[1].GetNodeId() != unknownHub || !mounts[1].GetReadOnly() {
 		t.Fatalf("new session lost workspace scope: %v", c)
+	}
+
+	restricted, err := rpc.CreateConversation(ctx, connect.NewRequest(&conversationsv1.CreateConversationRequest{
+		ConversationId: "restricted",
+		WorkspaceRoots: []string{node.FormatWorkspaceURI(peerHub, root), root},
+		RemoteWorkspaces: []*commonv1.MachinePath{
+			{NodeId: peer, Path: root, ReadOnly: true},
+			{NodeId: selfHub, Path: root, ReadOnly: true},
+		},
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := restricted.Msg.GetConversation()
+	if len(view.GetWorkspaceRoots()) != 0 || len(view.GetAccessibleMachineIds()) != 0 || len(view.GetRemoteWorkspaces()) != 2 {
+		t.Fatalf("duplicate aliases granted write or full-machine access: %v", view)
 	}
 
 	forked, err := rpc.ForkConversation(ctx, connect.NewRequest(&conversationsv1.ForkConversationRequest{SourceConversationId: "legacy"}))

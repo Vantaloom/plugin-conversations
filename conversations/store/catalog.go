@@ -167,11 +167,16 @@ func (e *Engine) CreateConversation(req *conversationsv1.CreateConversationReque
 	if parentNodeID == "local" {
 		parentNodeID = ""
 	}
+	var routes map[string]string
+	if e.hubRoutes != nil && mightReferenceHub(req.GetWorkspaceRoots(), req.GetRemoteWorkspaces(), req.GetAccessibleMachineIds()) {
+		routes = e.hubRoutes()
+	}
 	localRoots, remoteMounts, accessibleMachines := canonicalizeConversationWorkspaces(
 		req.GetWorkspaceRoots(),
 		req.GetRemoteWorkspaces(),
 		req.GetAccessibleMachineIds(),
 		e.nodeID,
+		routes,
 	)
 
 	hdr := &conversationsv1.ConversationItem{
@@ -214,7 +219,6 @@ func (e *Engine) CreateConversation(req *conversationsv1.CreateConversationReque
 	if hdr.Temporary {
 		hdr.TemporarySinceUnixMs = now
 	}
-	e.ResolveConversationWorkspaces(hdr)
 
 	e.dirMu.Lock()
 	if existing, exists := e.entries[id]; exists && !existing.deleted {

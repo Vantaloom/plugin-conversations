@@ -10,10 +10,26 @@ import (
 
 	"connectrpc.com/connect"
 
+	commonv1 "vantaloom.dev/proto/gen/vantaloom/common/v1"
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	wfv1 "vantaloom.dev/proto/gen/vantaloom/plugins/workspace_files/v1"
 	"vantaloom.dev/sdk/go/acp"
 )
+
+func TestReadOnlyMountsFollowSessionHost(t *testing.T) {
+	local := t.TempDir()
+	sess := &managedACPSession{nodeID: "node-host", remoteMounts: []*commonv1.MachinePath{
+		{NodeId: "node-host", Path: local, ReadOnly: true},
+		{NodeId: "node-peer", Path: t.TempDir(), ReadOnly: true},
+	}}
+	if got := sess.readableDirs(); !slices.Equal(got, []string{local}) {
+		t.Fatalf("local readable directories: %v", got)
+	}
+	sess.updateRemoteScope(nil, nil)
+	if len(sess.readableDirs()) != 0 {
+		t.Fatal("removed mount is still readable")
+	}
+}
 
 type fakeWorkspaceFiles struct {
 	mu    sync.Mutex
