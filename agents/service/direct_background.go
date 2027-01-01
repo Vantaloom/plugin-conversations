@@ -19,7 +19,7 @@ import (
 // conversation, workspace, approval flow or tool executor.
 type backgroundWork struct {
 	binding *directBinding
-	source  directRequestMetadata
+	source  llmwire.RelaySource
 	job     *acp.DirectBackgroundJob
 }
 
@@ -29,7 +29,7 @@ type backgroundLane struct {
 	active sync.Map
 }
 
-func (b *directBinding) enqueueBackground(source directRequestMetadata, job *acp.DirectBackgroundJob) {
+func (b *directBinding) enqueueBackground(source llmwire.RelaySource, job *acp.DirectBackgroundJob) {
 	ctx := b.host.batchContext
 	if job == nil || job.Id == "" || ctx == nil || ctx.Err() != nil {
 		return
@@ -102,13 +102,13 @@ func (w backgroundWork) process(parent context.Context) {
 	}
 }
 
-func (b *directBinding) backgroundResponse(ctx context.Context, source directRequestMetadata, job *acp.DirectBackgroundJob) (uint32, []byte) {
+func (b *directBinding) backgroundResponse(ctx context.Context, source llmwire.RelaySource, job *acp.DirectBackgroundJob) (uint32, []byte) {
 	resp, err := b.send(ctx, source, job.InputJson, job.SegmentId)
 	if err != nil {
 		return 0, nil
 	}
 	defer resp.Body.Close()
-	decoded, err := directDecodedBody(resp.Body, directResponseEncoding(resp))
+	decoded, err := llmwire.OpenRelayResponseBody(resp)
 	if err != nil {
 		return uint32(resp.StatusCode), nil
 	}

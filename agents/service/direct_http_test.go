@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 	acp "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	rpc "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
+	"vantaloom.dev/sdk/go/llmwire"
 )
 
 type directRelayPolicy struct {
@@ -179,7 +180,7 @@ func TestManagedDirectHTTPRoundTrip(t *testing.T) {
 			h := newLifecycleHandler(nil)
 			h.dataDir = t.TempDir()
 			b := &directBinding{
-				host: h, client: newDirectHTTPClient(upstream.URL, "direct"), policy: policy,
+				host: h, client: llmwire.NewRelayClient(upstream.URL, "direct"), policy: policy,
 				conversation: "test", endpoint: upstream.URL + "/v1?configured=%2B", localKey: "local-only",
 			}
 			defer b.client.CloseIdleConnections()
@@ -204,7 +205,7 @@ func TestManagedDirectHTTPRoundTrip(t *testing.T) {
 			request.Header["X-Client-Identity"] = []string{"first", "second"}
 			request.Trailer = http.Header{"X-Client-Trailer": {"prefix", "suffix"}}
 			request.ContentLength = -1
-			client := newDirectHTTPClient(relay.URL, "direct")
+			client := llmwire.NewRelayClient(relay.URL, "direct")
 			defer client.CloseIdleConnections()
 			response, err := client.Do(request)
 			if err != nil {
@@ -276,7 +277,7 @@ func TestManagedDirectRelaysRejectionsOutsideInspectionLimit(t *testing.T) {
 		name, encoding string
 		payload        []byte
 	}{
-		{"large chunked response", "", bytes.Repeat([]byte("data"), directRejectionLimit)},
+		{"large chunked response", "", bytes.Repeat([]byte("data"), 64<<10)},
 		{"unsupported encoding", "br", []byte("opaque representation")},
 		{"invalid gzip", "gzip", []byte("invalid compressed frame")},
 	} {
@@ -299,35 +300,6 @@ func TestManagedDirectRelaysRejectionsOutsideInspectionLimit(t *testing.T) {
 			if response.Code != http.StatusForbidden || policy.rejected != 0 ||
 				response.Header().Get("Content-Encoding") != tc.encoding || !bytes.Equal(response.Body.Bytes(), tc.payload) {
 				t.Fatal("uninspectable upstream rejection was modified")
-			}
-		})
-	}
-}
-
-func TestDirectEncodedStreamObservation(t *testing.T) {
-	for _, encoding := range []string{"deflate", "zstd"} {
-		t.Run(encoding, func(t *testing.T) {
-			data := []byte("data: first\r\ndata: second\r\n\r\n")
-			payload, err := encodeDirectBody(data, encoding)
-			if err != nil {
-				t.Fatal(err)
-			}
-			inspected, ok := inspectDirectRejection(payload, encoding)
-			if !ok || !bytes.Equal(inspected, data) {
-				t.Fatal("decoded copy changed")
-			}
-			upstream := &http.Response{
-				StatusCode: http.StatusCreated,
-				Header:     http.Header{"Content-Encoding": {encoding}, "Content-Type": {"text/event-stream; charset=utf-8"}},
-			}
-			response := httptest.NewRecorder()
-			var events []string
-			relayDirectResponse(response, upstream, bytes.NewReader(payload), func(event []byte) {
-				events = append(events, string(event))
-			})
-			if response.Code != http.StatusCreated || !bytes.Equal(response.Body.Bytes(), payload) ||
-				!reflect.DeepEqual(events, []string{"first\nsecond"}) {
-				t.Fatal("encoded SSE delivery or observation failed")
 			}
 		})
 	}

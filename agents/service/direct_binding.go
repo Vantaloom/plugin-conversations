@@ -1,7 +1,6 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -10,9 +9,9 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -23,6 +22,7 @@ import (
 	acp "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	rpc "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
 	conv "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
+	"vantaloom.dev/sdk/go/llmwire"
 	"vantaloom.dev/sdk/go/transport"
 )
 
@@ -98,7 +98,7 @@ func (h *Handler) openDirect(ctx context.Context, b *directBinding, id, provider
 		return err
 	}
 	b.host, b.conversation, b.endpoint, b.upstreamKey = h, id, endpoint, key
-	b.client = newDirectHTTPClient(endpoint, proxy)
+	b.client = llmwire.NewRelayClient(endpoint, proxy)
 	b.policy = rpc.NewDirectPolicyServiceClient(h.env.CapabilityClient(capability), h.env.KernelURL, transport.DefaultConnectOptions()...)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/responses", b.respond)
@@ -134,10 +134,10 @@ func (b *directBinding) plan(ctx context.Context, q *acp.DirectPolicyServicePlan
 	return reply.Msg, nil
 }
 
-func (b *directBinding) focus(ctx context.Context, source directRequestMetadata, plan *acp.DirectPolicyServicePlanResponse) string {
+func (b *directBinding) focus(ctx context.Context, source llmwire.RelaySource, plan *acp.DirectPolicyServicePlanResponse) string {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	resp, err := b.send(ctx, source.forGeneratedRequest(), plan.FocusJson, plan.SegmentId)
+	resp, err := b.send(ctx, source.Derived(), plan.FocusJson, plan.SegmentId)
 	if err != nil {
 		return "interrupted"
 	}
@@ -159,31 +159,18 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer b.active.Store(false)
-	encoded := http.MaxBytesReader(w, r.Body, directRequestLimit)
-	defer encoded.Close()
-	decoded, err := directDecodedBody(encoded, strings.Join(r.Header.Values("Content-Encoding"), ","))
-	if errors.Is(err, errDirectEncoding) {
+	_, raw, err := llmwire.ReadRelayBody(w, r)
+	if errors.Is(err, llmwire.ErrRelayEncoding) {
 		http.Error(w, "unsupported Responses content encoding", http.StatusUnsupportedMediaType)
 		return
 	}
-	if err != nil {
-		http.Error(w, "invalid Responses input", http.StatusBadRequest)
-		return
-	}
-	raw, err := io.ReadAll(io.LimitReader(decoded, directRequestLimit+1))
-	decoded.Close()
-	if err != nil || len(raw) > directRequestLimit || !json.Valid(raw) {
+	if err != nil || !json.Valid(raw) {
 		http.Error(w, "invalid Responses input", 400)
-		return
-	}
-	// Some decoders reach their end marker before net/http reads the trailers.
-	if _, err := io.Copy(io.Discard, encoded); err != nil {
-		http.Error(w, "invalid Responses input", http.StatusBadRequest)
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
 	defer cancel()
-	source := directRequestMetadataFrom(r)
+	source := llmwire.CaptureRelaySource(r)
 	q := &acp.DirectPolicyServicePlanRequest{ConversationId: b.conversation, RequestId: rand.Text(), RuntimeId: b.runtime, Endpoint: b.endpoint, InputJson: raw}
 	plan, err := b.plan(ctx, q)
 	if err != nil {
@@ -191,7 +178,7 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, job := range plan.Background {
-		b.enqueueBackground(source.forGeneratedRequest(), job)
+		b.enqueueBackground(source.Derived(), job)
 	}
 	receipt := &acp.DirectPolicyServiceSettleRequest{ConversationId: b.conversation, RequestId: q.RequestId, SegmentId: plan.SegmentId}
 	settled := false
@@ -206,34 +193,29 @@ func (b *directBinding) respond(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "上游连接中断，提交结果待核实", 502)
 			return
 		}
-		body := &directResponseBody{Reader: resp.Body}
-		mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type"))
 		switch {
 		case resp.StatusCode >= 200 && resp.StatusCode < 300:
 			defer resp.Body.Close()
-			relayDirectResponse(w, resp, body, func(data []byte) {
+			llmwire.RelayResponse(w, resp, func(data []byte) {
 				if recordDirectCompletion(receipt, data) {
 					b.settle(receipt)
 					settled = true
 				}
 			})
 			return
-		case resp.StatusCode < 400 || q.RejectionStatus != 0 || resp.ContentLength > directRejectionLimit || mediaType == "text/event-stream":
+		case resp.StatusCode < 400 || q.RejectionStatus != 0:
 			defer resp.Body.Close()
-			relayDirectResponse(w, resp, body, nil)
+			llmwire.RelayResponse(w, resp, nil)
 			return
 		}
-		prefix, readErr := io.ReadAll(io.LimitReader(body, directRejectionLimit+1))
-		if readErr == nil {
-			if rejection, ok := inspectDirectRejection(prefix, directResponseEncoding(resp)); ok {
-				q.RejectionStatus = uint32(resp.StatusCode)
-				q.RejectionJson = rejection
-				plan, err = b.plan(ctx, q)
-			}
+		if rejection := llmwire.InspectRelayRejection(resp); rejection != nil {
+			q.RejectionStatus = uint32(resp.StatusCode)
+			q.RejectionJson = rejection
+			plan, err = b.plan(ctx, q)
 		}
 		if q.RejectionStatus == 0 || err != nil || len(plan.FocusJson) == 0 {
 			defer resp.Body.Close()
-			relayDirectResponse(w, resp, io.MultiReader(bytes.NewReader(prefix), body), nil)
+			llmwire.RelayResponse(w, resp, nil)
 			return
 		}
 		resp.Body.Close()
@@ -286,4 +268,19 @@ func (b *directBinding) settle(receipt *acp.DirectPolicyServiceSettleRequest) {
 	b.host.appendConvEvent(b.conversation, &conv.ConversationEventItem{
 		Id: "handoff-" + receipt.SegmentId, RoundId: round, Kind: "system-note", Status: "done", Title: res.Msg.TimelineNotice, CreatedAtUnixMs: time.Now().UnixMilli(),
 	}, res.Msg.TimelineNotice)
+}
+
+func (b *directBinding) send(ctx context.Context, source llmwire.RelaySource, body []byte, segment string) (*http.Response, error) {
+	target, err := url.JoinPath(b.endpoint, "responses")
+	if err != nil {
+		return nil, err
+	}
+	req, err := source.Request(ctx, http.MethodPost, target, body, true)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+b.upstreamKey)
+	req.Header.Set("session_id", segment)
+	req.Trailer.Del("session_id")
+	return b.client.Do(req)
 }

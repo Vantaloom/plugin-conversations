@@ -15,6 +15,7 @@ import (
 	"vantaloom.dev/proto/gen/vantaloom/kernel/v1/kernelv1connect"
 	acp "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	rpc "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
+	"vantaloom.dev/sdk/go/llmwire"
 )
 
 type directPlugins struct {
@@ -103,9 +104,9 @@ func TestBackgroundCancellationAndOverflow(t *testing.T) {
 		return nil, context.Canceled
 	})}
 	for i := range 17 {
-		b.enqueueBackground(directRequestMetadata{}, &acp.DirectBackgroundJob{Id: fmt.Sprint(i)})
+		b.enqueueBackground(llmwire.RelaySource{}, &acp.DirectBackgroundJob{Id: fmt.Sprint(i)})
 	}
-	b.enqueueBackground(directRequestMetadata{}, &acp.DirectBackgroundJob{Id: "0"})
+	b.enqueueBackground(llmwire.RelaySource{}, &acp.DirectBackgroundJob{Id: "0"})
 	deadline := time.After(5 * time.Second)
 	select {
 	case <-started:
