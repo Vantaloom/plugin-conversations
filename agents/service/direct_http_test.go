@@ -17,6 +17,7 @@ import (
 	acp "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	rpc "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1/acp_hostv1connect"
 	"vantaloom.dev/sdk/go/llmwire"
+	"vantaloom.dev/sdk/go/plugin"
 )
 
 type directRelayPolicy struct {
@@ -42,6 +43,47 @@ func (p *directRelayPolicy) Plan(_ context.Context, request *connect.Request[acp
 func (p *directRelayPolicy) Settle(_ context.Context, request *connect.Request[acp.DirectPolicyServiceSettleRequest]) (*connect.Response[acp.DirectPolicyServiceSettleResponse], error) {
 	p.receipt = request.Msg
 	return connect.NewResponse(&acp.DirectPolicyServiceSettleResponse{}), nil
+}
+
+func TestManagedDirectPublishesStatusOnRetryBeforeSettlement(t *testing.T) {
+	changes := make(chan struct{}, 2)
+	kernel := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/internal/kernel/publish-topic" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		select {
+		case changes <- struct{}{}:
+		default:
+			t.Error("unexpected publication")
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer kernel.Close()
+	h := newLifecycleHandler(nil)
+	h.dataDir = t.TempDir()
+	h.sessionTopic = plugin.NewTopicPublisher(plugin.RuntimeEnv{
+		KernelURL: kernel.URL, PluginID: "builtin.acp", InternalToken: "test",
+	}, "acp.managed", func() any { return struct{}{} })
+	defer h.sessionTopic.Close()
+	waitForStatus := func(phase string) {
+		t.Helper()
+		select {
+		case <-changes:
+		case <-time.After(2 * time.Second):
+			t.Fatalf("no managed status notification after %s", phase)
+		}
+	}
+
+	b := &directBinding{host: h, policy: &directRelayPolicy{}}
+	b.settle(&acp.DirectPolicyServiceSettleRequest{ConversationId: "test", RequestId: "interrupted"})
+	waitForStatus("interruption")
+	if _, err := b.plan(t.Context(), &acp.DirectPolicyServicePlanRequest{
+		ConversationId: "test", RequestId: "retry",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waitForStatus("retry plan")
 }
 
 func TestManagedDirectRelaysClientIdentityAndUpstreamResponse(t *testing.T) {

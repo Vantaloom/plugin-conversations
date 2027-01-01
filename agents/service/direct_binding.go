@@ -131,6 +131,7 @@ func (b *directBinding) plan(ctx context.Context, q *acp.DirectPolicyServicePlan
 	if err != nil {
 		return nil, err
 	}
+	b.host.markManaged()
 	return reply.Msg, nil
 }
 
