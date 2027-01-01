@@ -18,9 +18,23 @@ import (
 	"vantaloom.dev/proto/gen/vantaloom/harness/v1/harnessv1connect"
 	convv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
 	"vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1/conversationsv1connect"
+	loomnetv1 "vantaloom.dev/proto/gen/vantaloom/plugins/loomnet/v1"
+	"vantaloom.dev/proto/gen/vantaloom/plugins/loomnet/v1/loomnetv1connect"
 	"vantaloom.dev/sdk/go/node"
 	"vantaloom.dev/sdk/go/plugin"
 )
+
+type hubRouteFleet struct {
+	loomnetv1connect.LoomNetServiceClient
+}
+
+func (hubRouteFleet) GetFleetSnapshot(context.Context, *connect.Request[loomnetv1.GetFleetSnapshotRequest]) (*connect.Response[loomnetv1.GetFleetSnapshotResponse], error) {
+	return connect.NewResponse(&loomnetv1.GetFleetSnapshotResponse{Snapshot: &loomnetv1.LoomNetSnapshot{
+		Resource: &commonv1.ResourceMeta{NodeId: "node-home"},
+		Hub:      &loomnetv1.LoomHubStatus{MachineId: "11111111111111111111111111111111"},
+		Machines: []*loomnetv1.LoomMachineNode{{Id: "node-ro", HubMachineId: "22222222222222222222222222222222"}},
+	}}), nil
+}
 
 type l96ConvStub struct {
 	conversationsv1connect.UnimplementedConversationsServiceHandler
@@ -186,6 +200,7 @@ func TestL96TwoStageCrossMachineGateIsolationAndHandleAffinity(t *testing.T) {
 	var capturedTargetCtx string
 	home, err := NewHandler(t.TempDir(), Options{
 		Env:                 plugin.RuntimeEnv{NodeID: "node-home"},
+		LoomNetClient:       hubRouteFleet{},
 		ConversationsClient: convCli,
 		DirectCapabilities:  map[string]harnessv1connect.HarnessCapabilityServiceClient{"harness.capability.test": homeCapCli},
 		RemoteHarnessClient: func(targetNode string) harnessv1connect.HarnessServiceClient {
@@ -205,11 +220,31 @@ func TestL96TwoStageCrossMachineGateIsolationAndHandleAffinity(t *testing.T) {
 	}
 	defer home.Close()
 
-	// Verify RemoteMachinesOnly is propagated on ListCapabilityTools.
+	// Refresh the local capability registry as a new ACP session would.
 	listed, err := home.ListCapabilityTools(ctx, connect.NewRequest(&harnessv1.ListCapabilityToolsRequest{ConversationId: "conv-1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	// Legacy tool arguments from a previous turn still name the Hub registration.
+	localRoot := t.TempDir()
+	local, err := home.prepareAndInvokeCall(ctx, &harnessv1.CallCapabilityToolRequest{
+		ConversationId: "conv-1", ToolName: "vantaloom_exec", ToolCallId: "legacy-local",
+		WorkspaceRoot: localRoot, WorkspaceRoots: []string{localRoot},
+		ArgumentsJson: `{"machine":"11111111111111111111111111111111","command":"pwd"}`,
+	}, true)
+	if err != nil || local.IsError || capturedTargetCtx != "" || homeCap.lastReq.GetWorkspaceRoot() != localRoot {
+		t.Fatalf("legacy shell did not reach local provider: %v %+v, remote=%q", err, local, capturedTargetCtx)
+	}
+	peerRead, err := home.CallCapabilityTool(ctx, connect.NewRequest(&harnessv1.CallCapabilityToolRequest{
+		ConversationId: "conv-1", ToolName: "vantaloom_remote_read", ToolCallId: "legacy-peer",
+		ArgumentsJson: `{"machine":"22222222222222222222222222222222","path":"/var/log/app/sys.log"}`,
+	}))
+	if err != nil || peerRead.Msg.GetIsError() || capturedTargetCtx != "node-ro" {
+		t.Fatalf("remote Hub registration did not reach its paired node: %v %v, remote=%q", err, peerRead, capturedTargetCtx)
+	}
+
+	// Verify RemoteMachinesOnly is propagated on ListCapabilityTools.
 	foundRemoteOnly := false
 	for _, td := range listed.Msg.GetTools() {
 		if td.GetName() == "vantaloom_remote_read" && td.GetRemoteMachinesOnly() {

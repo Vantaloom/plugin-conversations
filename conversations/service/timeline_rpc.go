@@ -89,6 +89,7 @@ func (h *Handler) ManageTimeline(_ context.Context, req *connect.Request[convers
 	if e != nil {
 		return nil, mapStoreErr(e)
 	}
+	h.eng.ResolveConversationWorkspaces(out.GetConversation())
 	return connect.NewResponse(&conversationsv1.ManageTimelineResponse{Result: out}), nil
 }
 
@@ -103,6 +104,7 @@ func (h *Handler) TruncateAfterRound(
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
+	h.eng.ResolveConversationWorkspaces(conv)
 	return connect.NewResponse(&conversationsv1.TruncateAfterRoundResponse{
 		Conversation: conv,
 	}), nil
@@ -116,6 +118,7 @@ func (h *Handler) SendMessage(
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
+	h.eng.ResolveConversationWorkspaces(conv)
 	return connect.NewResponse(&conversationsv1.SendMessageResponse{
 		Conversation: conv,
 		UserEvent:    ev,
@@ -145,6 +148,7 @@ func (h *Handler) NudgeQueuedMessage(
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
+	h.eng.ResolveConversationWorkspaces(conv)
 	return connect.NewResponse(&conversationsv1.NudgeQueuedMessageResponse{
 		Conversation:  conv,
 		QueueRevision: qRev,
@@ -161,6 +165,7 @@ func (h *Handler) StopConversationRun(
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
+	h.eng.ResolveConversationWorkspaces(conv)
 	return connect.NewResponse(&conversationsv1.StopConversationRunResponse{
 		Conversation: conv,
 	}), nil
@@ -174,6 +179,7 @@ func (h *Handler) AppendConversationEvent(
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
+	h.eng.ResolveConversationWorkspaces(conv)
 	return connect.NewResponse(&conversationsv1.AppendConversationEventResponse{
 		Event:        ev,
 		Conversation: conv,

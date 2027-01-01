@@ -254,6 +254,7 @@ func (h *Handler) RecoverConversation(
 	if err != nil {
 		return nil, mapStoreErr(err)
 	}
+	h.eng.ResolveConversationWorkspaces(conv)
 	return connect.NewResponse(&conversationsv1.RecoverConversationResponse{
 		Conversation: conv,
 		Deleted:      deleted,
@@ -354,6 +355,9 @@ func (h *Handler) WatchConversations(
 		case msg, ok := <-sub.Chan():
 			if !ok {
 				return nil
+			}
+			if conv := msg.GetConversation(); conv != nil {
+				h.eng.ResolveConversationWorkspaces(conv)
 			}
 			if err := stream.Send(msg); err != nil {
 				return err

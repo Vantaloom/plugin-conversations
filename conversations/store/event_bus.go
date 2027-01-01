@@ -52,6 +52,8 @@ type Options struct {
 	// SessionFolders owns each conversation's file folder (builtin.session-files): it is forked and deleted
 	// together with the conversation. nil = no folders (tests).
 	SessionFolders SessionFolders
+	// HubRoutes maps known registration IDs to this host's routable node IDs.
+	HubRoutes func() map[string]string
 }
 
 // SessionFolders is the conversation file folder owner, reached over RPC (see main.go).
@@ -66,6 +68,7 @@ type SessionFolders interface {
 // per-conversation Single-Writer serialization, and O(1) 64B VTLRI004 rounds.idx lookups.
 type Engine struct {
 	sessionFolders SessionFolders
+	hubRoutes      func() map[string]string
 	nodeID         string
 	rootDir        string
 	convsDir       string
@@ -130,6 +133,7 @@ func OpenEngine(opts Options) (*Engine, error) {
 
 	eng := &Engine{
 		sessionFolders: opts.SessionFolders,
+		hubRoutes:      opts.HubRoutes,
 		nodeID:         node.NormalizeID(opts.NodeID),
 		rootDir:        opts.RootDir,
 		convsDir:       convsDir,

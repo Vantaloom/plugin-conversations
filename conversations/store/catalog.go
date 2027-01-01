@@ -114,7 +114,9 @@ func (e *Engine) ListConversations(req *conversationsv1.ListConversationsRequest
 		prevCur = strconv.Itoa(max(0, startIdx-limit))
 	}
 
-	return matched[startIdx:endIdx], &commonv1.PageMeta{
+	page := matched[startIdx:endIdx]
+	e.ResolveConversationWorkspaces(page...)
+	return page, &commonv1.PageMeta{
 		NextCursor: nextCur,
 		PrevCursor: prevCur,
 		HasMore:    endIdx < len(matched),
@@ -129,32 +131,27 @@ func (e *Engine) GetConversation(id string) (*conversationsv1.ConversationItem, 
 		return nil, nil, nil, ErrConversationNotFound
 	}
 	ce.mu.RLock()
-	defer ce.mu.RUnlock()
 	if ce.deleted {
+		ce.mu.RUnlock()
 		return nil, nil, nil, ErrConversationNotFound
 	}
-	return cloneConvItem(ce.header), cloneQueuedSlice(ce.queued), cloneArtifactSlice(ce.arts), nil
+	conv, queued, artifacts := cloneConvItem(ce.header), cloneQueuedSlice(ce.queued), cloneArtifactSlice(ce.arts)
+	ce.mu.RUnlock()
+	e.ResolveConversationWorkspaces(conv)
+	return conv, queued, artifacts, nil
 }
 
 func (e *Engine) CreateConversation(req *conversationsv1.CreateConversationRequest) (*conversationsv1.ConversationItem, error) {
 	cmdID := req.GetMeta().GetCommandId()
 	if cached, ok := e.checkIdempotent(cmdID); ok {
-		return cloneConvItem(cached.(*conversationsv1.ConversationItem)), nil
+		cp := cloneConvItem(cached.(*conversationsv1.ConversationItem))
+		e.ResolveConversationWorkspaces(cp)
+		return cp, nil
 	}
 
 	id := strings.TrimSpace(req.GetConversationId())
 	if id == "" {
 		id = GenerateID("conv")
-	}
-
-	e.dirMu.Lock()
-	if existing, exists := e.entries[id]; exists && !existing.deleted {
-		e.dirMu.Unlock()
-		existing.mu.RLock()
-		cp := cloneConvItem(existing.header)
-		existing.mu.RUnlock()
-		e.recordIdempotent(cmdID, cp)
-		return cloneConvItem(cp), nil
 	}
 
 	now := time.Now().UnixMilli()
@@ -217,7 +214,18 @@ func (e *Engine) CreateConversation(req *conversationsv1.CreateConversationReque
 	if hdr.Temporary {
 		hdr.TemporarySinceUnixMs = now
 	}
+	e.ResolveConversationWorkspaces(hdr)
 
+	e.dirMu.Lock()
+	if existing, exists := e.entries[id]; exists && !existing.deleted {
+		e.dirMu.Unlock()
+		existing.mu.RLock()
+		cp := cloneConvItem(existing.header)
+		existing.mu.RUnlock()
+		e.ResolveConversationWorkspaces(cp)
+		e.recordIdempotent(cmdID, cp)
+		return cloneConvItem(cp), nil
+	}
 	ce := &convEntry{dir: e.ConvDir(id), header: hdr}
 	e.dirMu.Unlock()
 

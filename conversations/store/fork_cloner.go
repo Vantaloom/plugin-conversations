@@ -141,6 +141,7 @@ func (e *Engine) ForkConversationWithRequest(req *conversationsv1.ForkConversati
 	src.mu.RLock()
 	srcHdr := cloneConvItem(src.header)
 	src.mu.RUnlock()
+	e.ResolveConversationWorkspaces(srcHdr)
 
 	targetRuntime := strings.TrimSpace(req.GetTargetRuntime())
 	if targetRuntime == "" {

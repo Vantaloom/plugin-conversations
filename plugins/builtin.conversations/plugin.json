@@ -26,7 +26,8 @@
     "storage.usage.conversations"
   ],
   "optionalInject": [
-    "session.files"
+    "session.files",
+    "loomnet"
   ],
   "frontend": {
     "entry": "web/index.mjs",

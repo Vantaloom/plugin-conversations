@@ -18,6 +18,18 @@ func (e *Engine) UpdateConversation(req *conversationsv1.UpdateConversationReque
 		return nil, ErrConversationNotFound
 	}
 
+	// Resolve outside the write lock. An unavailable optional fleet provider
+	// leaves the previous machine identity intact.
+	var routes map[string]string
+	if e.hubRoutes != nil {
+		ce.mu.RLock()
+		hasCandidate := mightReferenceHub(nil, ce.header.GetRemoteWorkspaces(), ce.header.GetAccessibleMachineIds())
+		ce.mu.RUnlock()
+		if hasCandidate || mightReferenceHub(req.GetWorkspaceRoots(), req.GetRemoteWorkspaces(), req.GetAccessibleMachineIds()) {
+			routes = e.hubRoutes()
+		}
+	}
+
 	ce.writeMu.Lock()
 	ce.mu.Lock()
 	if ce.deleted {
@@ -33,6 +45,8 @@ func (e *Engine) UpdateConversation(req *conversationsv1.UpdateConversationReque
 
 	now := time.Now().UnixMilli()
 	h := ce.header
+	// Apply partial edits to the same canonical view returned by Get/List.
+	e.applyHubRoutes(h, routes)
 	if req.Title != nil {
 		clean, _ := arena.NormalizeLF(strings.TrimSpace(req.GetTitle()))
 		if clean != "" {
@@ -125,6 +139,7 @@ func (e *Engine) UpdateConversation(req *conversationsv1.UpdateConversationReque
 		h.WorkspaceRoots = localRoots
 		h.RemoteWorkspaces = remoteMounts
 		h.AccessibleMachineIds = accessibleMachines
+		e.applyHubRoutes(h, routes)
 	}
 	if req.GetReplacePullRequests() {
 		h.PullRequests = slices.Clone(req.GetPullRequests())
