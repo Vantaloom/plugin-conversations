@@ -273,16 +273,17 @@ func (stream *directStreamTiming) observe(b *directBinding, receipt *acp.DirectP
 		stream.lastText = time.Now()
 		stream.readAtText = stream.readWait
 		stream.writeAtText = stream.writeWait
+		stream.bytesAtText = stream.bytesRead
 		if first {
-			b.logDirectTiming(receipt.RequestId, "first_text", stream.started)
+			stream.log(b, receipt.RequestId, "first_text", len(data))
 		}
 	case "response.output_item.done":
-		b.logDirectTiming(receipt.RequestId, "output_item_done", stream.started)
+		stream.log(b, receipt.RequestId, "output_item_done", len(data))
 	case "response.completed":
 		receipt.Completed = true
 		receipt.InputTokens = event.Response.Usage.Input
 		receipt.OutputTokens = event.Response.Usage.Output
-		stream.log(b, receipt.RequestId, "completion_observed")
+		stream.log(b, receipt.RequestId, "completion_observed", len(data))
 		// Optional provider clock, in Unix seconds. A missing or incompatible
 		// timestamp cannot interfere with the completion receipt.
 		var completedAt float64
