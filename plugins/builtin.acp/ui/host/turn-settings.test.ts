@@ -6,10 +6,21 @@ import {
   normalizeTurnEffort,
   pendingTurnSettings,
   sameTurnSettings,
+  selectedModeForNextTurn,
   turnSettingsOf,
 } from "./turn-settings"
 
 const A = { modelId: "ch::m-a", modeId: "acceptEdits", effort: "high" }
+
+test("refreshing a running unrestricted turn never creates a pending automatic mode", () => {
+  for (const saved of [undefined, "auto"]) {
+    const selected = selectedModeForNextTurn(saved, false, "unrestricted", "unrestricted")
+    assert.equal(selected, "unrestricted")
+    assert.equal(pendingTurnSettings(true, { ...A, modeId: selected }, { ...A, modeId: "unrestricted" }), undefined)
+  }
+  assert.equal(selectedModeForNextTurn("auto", true, "unrestricted", "auto"), "auto")
+  assert.equal(selectedModeForNextTurn("acceptEdits", undefined, "unrestricted", "acceptEdits"), "acceptEdits")
+})
 
 test("brand-new conversation before first turn (no baseline, idle): picking initial effort is not pending", () => {
   assert.equal(pendingTurnSettings(false, { ...A, effort: "low" }, A), undefined)

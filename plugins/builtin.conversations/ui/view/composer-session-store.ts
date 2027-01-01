@@ -3,7 +3,7 @@ import * as React from "react"
 import { useContributions, useWorkbench } from "@vantaloom/workbench-kernel"
 import type { PromptCommandProviders } from "../modules/composer/api"
 import type { AgentConversationFlowEvent } from "../modules/conversation-flow/api"
-import { useComposerDraft, useSessionFiles } from "../../../builtin.session-files/ui/modules/session-files/api"
+import { restoredPermissionMode, useComposerDraft, useSessionFiles } from "../../../builtin.session-files/ui/modules/session-files/api"
 import { toast } from "@vantaloom/ui/components/sonner"
 import { t, useTranslateLabel } from "@vantaloom/plugin-sdk/shared/i18n"
 
@@ -161,7 +161,8 @@ export function useComposerState(
   id: string,
   defaultModelId: string,
   defaultEffort: string,
-  defaultPermissionModeId: string
+  defaultPermissionModeId: string,
+  appliedPermissionModeId: string
 ) {
   const sessionFiles = useSessionFiles()
   const draft = useComposerDraft(id)
@@ -169,13 +170,16 @@ export function useComposerState(
   const state = React.useMemo<ComposerState>(
     () => ({
       modelId: options?.modelId || defaultModelId,
-      permissionModeId: options?.permissionModeId || defaultPermissionModeId,
+      permissionModeId: restoredPermissionMode(options, appliedPermissionModeId) || defaultPermissionModeId,
       effort: options?.effort || defaultEffort,
     }),
-    [options, defaultModelId, defaultEffort, defaultPermissionModeId]
+    [options, defaultModelId, defaultEffort, defaultPermissionModeId, appliedPermissionModeId]
   )
   const update = React.useCallback(
-    (patch: Partial<ComposerState>) => sessionFiles.setDraftOptions(id, patch),
+    (patch: Partial<ComposerState>) => sessionFiles.setDraftOptions(id, {
+      ...patch,
+      ...(patch.permissionModeId ? { permissionModePicked: true } : {}),
+    }),
     [sessionFiles, id]
   )
   return [state, update] as const

@@ -112,7 +112,8 @@ export function DefaultConversationPanel(pane: ConversationPaneProps) {
     id,
     pane.compact ? inheritedCompactModelId : (snapshot.record.activeModelId ?? ""),
     snapshot.record.activeEffort || (efforts[0]?.id ?? ""),
-    defaultPermissionModeId
+    defaultPermissionModeId,
+    snapshot.record.activeModeId ?? ""
   )
   const normalizeEffort = React.useCallback(
     (raw?: string): string | undefined => {

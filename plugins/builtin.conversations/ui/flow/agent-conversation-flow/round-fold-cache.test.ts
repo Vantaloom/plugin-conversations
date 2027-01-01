@@ -18,6 +18,22 @@ function round(n: number): Ev[] {
   ] as Ev[]
 }
 
+test("a running round recovers missing early events on expand and deduplicates the inline tail", () => {
+  const history: Ev[] = Array.from({ length: 125 }, (_, i) => ({
+    id: `t${i}`, kind: "tool", title: `tool ${i}`,
+  }))
+  const lead: Ev = { id: "live-user", kind: "user", title: "request" }
+  const placeholder: Ev = { id: "roundgroup-live-user", kind: "roundgroup", title: "", lazyRoundId: lead.id, lazyInlineHistory: true }
+  const inline = history.slice(-120)
+  const first = buildRoundGroups([lead, placeholder, ...inline], new Set(), undefined, { running: true })
+  const group = first.find((event) => event.kind === "roundgroup")
+  assert.equal(group?.lazyRoundId, lead.id)
+  assert.equal(group?.lazyPending, true)
+  const expanded = buildRoundGroups([lead, { ...placeholder, groupedEvents: history }, ...inline], new Set(), undefined, { running: true })
+  const children = expanded.find((event) => event.kind === "roundgroup")?.groupedEvents ?? []
+  assert.deepEqual(children.map((event) => event.id), history.map((event) => event.id))
+})
+
 test("已结束的轮：事件没变时折叠结果原样复用（对象身份不变），改了哪一轮只重折那一轮", () => {
   const events = [...round(1), ...round(2), ...round(3)]
   const finals = new Set(["a1", "a2", "a3"])

@@ -16,7 +16,7 @@ import type {
 } from "../../../builtin.conversations/ui/modules/composer/api"
 import { useConversation, useConversations } from "../../../builtin.conversations/ui/modules/conversation-data/api"
 import { useModelGatewayValue } from "@vantaloom/plugin-sdk/plugins/model-gateway/api"
-import { useComposerDraft } from "../../../builtin.session-files/ui/modules/session-files/api"
+import { restoredPermissionMode, useComposerDraft } from "../../../builtin.session-files/ui/modules/session-files/api"
 import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 
 import {
@@ -52,6 +52,7 @@ import {
 } from "./model-command"
 import { computeAcpComposerModelState } from "./model-gating"
 import { AUTO_APPROVAL_CAPABILITY, conversationPermissionMode, isAutoModeAvailable } from "./permission-mode-defaults"
+import { selectedModeForNextTurn } from "./turn-settings"
 import { useAgentDefaultModelIcon } from "./use-agent-default-model-icon"
 import { useComposerContextAndQuota } from "./use-composer-context-quota"
 import {
@@ -315,9 +316,11 @@ function AcpConversationComposer({
     () => parseConversationLaunchSnapshot(snapshot.record.launchConfigJson)?.permissionModeId,
     [snapshot.record.launchConfigJson]
   )
-  const conversationModeId = draft
-    ? conversationPermissionMode(draft.options.permissionModeId, createdModeId, composerProps.permissionModeId ?? "")
-    : composerProps.permissionModeId
+  const conversationModeId = conversationPermissionMode(
+    restoredPermissionMode(draft?.options, snapshot.record.activeModeId),
+    createdModeId,
+    composerProps.permissionModeId ?? ""
+  )
 
   const filteredPermissionModes = React.useMemo(() => {
     const rawModes = composerProps.permissionModes
@@ -347,8 +350,17 @@ function AcpConversationComposer({
       composerProps,
       record: snapshot.record,
       running: snapshot.running,
+      selectionReady: Boolean(draft) && snapshot.status === "ready" &&
+        (!snapshot.running || Boolean(snapshot.record.activeModeId || draft?.options.permissionModePicked)),
+      selectedModeId: selectedModeForNextTurn(
+        draft?.options.permissionModeId,
+        draft?.options.permissionModePicked,
+        snapshot.record.activeModeId,
+        effectivePermissionModeId
+      ),
+      repairLegacyAuto: Boolean(snapshot.record.activeModeId && snapshot.record.activeModeId !== "auto" &&
+        !draft?.options.permissionModePicked && draft?.options.permissionModeId === "auto"),
       autoModeAvailable,
-      filteredPermissionModes,
       effectivePermissionModeId,
       effectiveModelId,
       hasExplicitPoolLock,

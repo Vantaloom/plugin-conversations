@@ -142,6 +142,9 @@ func TestManagedDirectTimingAroundDelayedCompletion(t *testing.T) {
 			t.Fatalf("delayed completion not measured: %s", logs)
 		}
 	}
+	if !regexp.MustCompile(`stage=completion_observed .*body_bytes=[1-9][0-9]* reads=[2-9][0-9]* max_read_ms=[1-9][0-9]* bytes_after_text=[1-9][0-9]* event_bytes=[1-9][0-9]*`).MatchString(logs) {
+		t.Fatalf("missing response size and read pacing: %s", logs)
+	}
 }
 
 func TestManagedDirectTimingSeparatesBrokenStreamFromRetry(t *testing.T) {

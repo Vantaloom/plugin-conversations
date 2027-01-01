@@ -125,6 +125,9 @@ type directStreamTiming struct {
 	started, lastText, lastRead time.Time
 	readWait, readAtText        time.Duration
 	writeWait, writeAtText      time.Duration
+	longestRead                 time.Duration
+	bytesRead, bytesAtText      int64
+	reads                       int
 	returned                    bool
 }
 
@@ -153,11 +156,17 @@ func (s *directStreamTiming) Read(p []byte) (int, error) {
 	start := time.Now()
 	n, err := s.ReadCloser.Read(p)
 	s.lastRead = time.Now()
-	s.readWait += s.lastRead.Sub(start)
+	wait := s.lastRead.Sub(start)
+	s.readWait += wait
+	s.longestRead = max(s.longestRead, wait)
+	s.bytesRead += int64(n)
+	if n > 0 {
+		s.reads++
+	}
 	return n, err
 }
 
-func (s *directStreamTiming) log(b *directBinding, request, stage string) {
+func (s *directStreamTiming) log(b *directBinding, request, stage string, eventBytes int) {
 	now := time.Now()
 	gap, readGap, writeGap, afterRead := int64(-1), int64(-1), int64(-1), int64(-1)
 	if !s.lastText.IsZero() {
@@ -168,9 +177,14 @@ func (s *directStreamTiming) log(b *directBinding, request, stage string) {
 	if !s.lastRead.IsZero() {
 		afterRead = now.Sub(s.lastRead).Milliseconds()
 	}
-	b.host.timings.record("conversation=%s request=%s stage=%s elapsed_ms=%d read_ms=%d write_ms=%d last_text_gap_ms=%d read_after_text_ms=%d write_after_text_ms=%d since_read_ms=%d",
+	bytesAfterText := int64(-1)
+	if !s.lastText.IsZero() {
+		bytesAfterText = s.bytesRead - s.bytesAtText
+	}
+	b.host.timings.record("conversation=%s request=%s stage=%s elapsed_ms=%d read_ms=%d write_ms=%d last_text_gap_ms=%d read_after_text_ms=%d write_after_text_ms=%d since_read_ms=%d body_bytes=%d reads=%d max_read_ms=%d bytes_after_text=%d event_bytes=%d",
 		timingID(b.conversation), timingID(request), stage, now.Sub(s.started).Milliseconds(),
-		s.readWait.Milliseconds(), s.writeWait.Milliseconds(), gap, readGap, writeGap, afterRead)
+		s.readWait.Milliseconds(), s.writeWait.Milliseconds(), gap, readGap, writeGap, afterRead,
+		s.bytesRead, s.reads, s.longestRead.Milliseconds(), bytesAfterText, eventBytes)
 }
 
 func (s *directStreamTiming) finish(b *directBinding, receipt *acp.DirectPolicyServiceSettleRequest) {
@@ -180,5 +194,5 @@ func (s *directStreamTiming) finish(b *directBinding, receipt *acp.DirectPolicyS
 	} else if !receipt.Completed {
 		stage = "stream_missing_completion"
 	}
-	s.log(b, receipt.RequestId, stage)
+	s.log(b, receipt.RequestId, stage, 0)
 }

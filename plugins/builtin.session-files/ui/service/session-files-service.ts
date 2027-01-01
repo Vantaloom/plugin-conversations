@@ -39,6 +39,8 @@ export class SessionFilesServiceImpl extends Service implements SessionFilesServ
   /** 读草稿失败的会话：不往回写（免得用空草稿盖掉服务端那份）。 */
   private readonly unreadable = new Set<string>()
   private readonly saveTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly saving = new Map<string, Promise<void>>()
+  private accountEpoch = 0
   private readonly uploads = new Map<string, { conversationId: string; controller: AbortController; uploadId?: string }>()
   private readonly listeners = new Set<() => void>()
 
@@ -57,6 +59,8 @@ export class SessionFilesServiceImpl extends Service implements SessionFilesServ
       for (const up of this.uploads.values()) up.controller.abort()
     })
     ctx.on("backend/account-switched", () => {
+      this.accountEpoch++
+      this.saving.clear()
       for (const timer of this.saveTimers.values()) clearTimeout(timer)
       this.saveTimers.clear()
       for (const up of this.uploads.values()) up.controller.abort()
@@ -154,6 +158,7 @@ export class SessionFilesServiceImpl extends Service implements SessionFilesServ
     const cur = this.loaded(conversationId)
     if (!cur) return
     this.update(conversationId, { ...cur, options: { ...cur.options, ...patch } })
+    if (patch.permissionModePicked) this.flush(conversationId)
   }
 
   setDraftAttachments(conversationId: string, attachments: AgentInputAttachment[]): void {
@@ -293,15 +298,23 @@ export class SessionFilesServiceImpl extends Service implements SessionFilesServ
     const draft = this.drafts.get(conversationId)
     if (!draft) return
     const attachments = draft.attachments.map(persistable).filter((a): a is PersistedAttachment => a !== null)
-    void this.client
-      .putDraft(conversationId, {
+    const epoch = this.accountEpoch
+    const previous = this.saving.get(conversationId) ?? Promise.resolve()
+    const next = previous.then(() => {
+      if (epoch !== this.accountEpoch) return
+      return this.client.putDraft(conversationId, {
         text: draft.text,
         attachmentsJson: attachments.length > 0 ? JSON.stringify(attachments) : "",
         optionsJson: Object.keys(draft.options).length > 0 ? JSON.stringify(draft.options) : "",
       })
+    })
       .catch((err: unknown) => {
         toast.error(t(NS, "draft.saveFailed", { error: err instanceof Error ? err.message : String(err) }))
       })
+    this.saving.set(conversationId, next)
+    void next.finally(() => {
+      if (this.saving.get(conversationId) === next) this.saving.delete(conversationId)
+    })
   }
 
   private flushAll() {

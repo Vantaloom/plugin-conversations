@@ -143,10 +143,11 @@ function isWakeMailAnchor(event: AgentConversationFlowEvent): boolean {
 function buildLiveRound(
   userEvent: AgentConversationFlowEvent,
   segment: AgentConversationFlowEvent[],
-  roundTokens?: ReadonlyMap<string, number>,
-  leadInGroup = false,
-  isAnchor: (event: AgentConversationFlowEvent) => boolean = isFlowAnchorEvent,
-  liveActivity?: string
+  roundTokens: ReadonlyMap<string, number> | undefined,
+  leadInGroup: boolean,
+  isAnchor: (event: AgentConversationFlowEvent) => boolean,
+  liveActivity: string | undefined,
+  prepareLoaded: (events: readonly AgentConversationFlowEvent[]) => AgentConversationFlowEvent[]
 ): AgentConversationFlowEvent[] {
   let replyIdx = -1
   for (let k = segment.length - 1; k >= 0; k--) {
@@ -157,19 +158,27 @@ function buildLiveRound(
     }
   }
   const rest = segment.filter((_, k) => k !== replyIdx)
+  const history = rest.find((event) => event.lazyInlineHistory)
+  const visibleIds = new Set(history?.groupedEvents ? segment.map((event) => event.id) : [])
+  const earlier = history?.groupedEvents
+    ? prepareLoaded(history.groupedEvents.filter((event) => !visibleIds.has(event.id)))
+    : []
   const anchors = rest.filter(isAnchor)
   const work = mergeConsecutiveReadEvents([
     ...(leadInGroup ? [userEvent] : []),
-    ...rest.filter((event) => !isAnchor(event)),
+    ...rest.flatMap((event) => event === history ? earlier : isAnchor(event) ? [] : [event]),
   ])
   const out: AgentConversationFlowEvent[] = []
-  if (work.length > 0) {
+  if (work.length > 0 || history) {
     const realTokens =
       roundTokens && roundTokens.size > 0
         ? roundTokenTotal(eventIdsDeep([userEvent, ...segment]), roundTokens)
         : undefined
     out.push({
       ...makeRoundGroupEvent(work, userEvent, 0, realTokens, [userEvent.createdAt]),
+      lazyRoundId: history?.lazyRoundId,
+      lazyLoading: history?.lazyLoading,
+      lazyPending: Boolean(history && history.groupedEvents === undefined),
       liveRound: true,
       liveActivity: liveActivity ?? liveActivityLabel(segment),
       liveStartedAt: userEvent.createdAt,
@@ -257,7 +266,7 @@ export function buildRoundGroups(
     const segment = events.slice(i + 1, j)
 
     if (options?.running && j === events.length) {
-      out.push(...buildLiveRound(current, segment, roundTokens, leadInGroup, isAnchor, options.liveActivity))
+      out.push(...buildLiveRound(current, segment, roundTokens, leadInGroup, isAnchor, options.liveActivity, prepareLoaded))
       i = j
       continue
     }
@@ -333,8 +342,9 @@ export function buildRoundGroups(
             chunk === 0
               ? `roundgroup-${current.id}`
               : `roundgroup-${current.id}-${chunk}`
+          const visibleIds = skel.lazyInlineHistory ? new Set(segment.map((event) => event.id)) : undefined
           const loadedChildren = skel.groupedEvents
-            ? buildDisplayEvents(prepareLoaded(skel.groupedEvents), { foldOf: options?.foldOf })
+            ? buildDisplayEvents(prepareLoaded(skel.groupedEvents.filter((event) => !visibleIds?.has(event.id))), { foldOf: options?.foldOf })
             : []
           const dur = formatRoundDuration(skel.durationMs ?? 0)
           out.push({

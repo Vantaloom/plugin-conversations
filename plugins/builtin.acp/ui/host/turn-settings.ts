@@ -44,6 +44,17 @@ export function sameTurnSettings(a: TurnSettings, b: TurnSettings): boolean {
   return a.modelId === b.modelId && a.modeId === b.modeId && a.effort === b.effort
 }
 
+/** An unmarked automatic draft may have been written by the old mount effect. */
+export function selectedModeForNextTurn(
+  draftMode: string | undefined,
+  userPicked: boolean | undefined,
+  appliedMode: string | undefined,
+  effectiveMode: string | undefined
+): string {
+  if (userPicked || (draftMode && draftMode !== "auto")) return effectiveMode ?? ""
+  return appliedMode || effectiveMode || ""
+}
+
 export function effectiveAppliedTurnEffort(appliedEffort: string, options?: PendingTurnOptions): string {
   const norm = normalizeTurnEffort(appliedEffort)
   if (norm !== "") return norm
