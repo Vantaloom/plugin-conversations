@@ -44,11 +44,14 @@ type pendingElicitation struct {
 	message   string
 	questions []askedQuestion
 	fields    map[string]formField // standard form: how each answer goes back (nil for Vantaloom's own questions)
-	resultCh  chan acp.ElicitationCreateResult
+	ready     chan struct{}        // closed exactly once, after result is set
+	result    acp.ElicitationCreateResult
 	// title / createdAtUnixMs: the event's, for the list of what waits on the user (pending_inputs.go).
 	title           string
 	createdAtUnixMs int64
 
+	patchMu  sync.Mutex // order the initial event, touch and final patch without holding mu across RPCs
+	flushed  bool       // under patchMu; shutdown and the waiting goroutine can both finish the question
 	mu       sync.Mutex
 	deadline time.Time
 	timer    *time.Timer
@@ -123,7 +126,7 @@ func (s *managedACPSession) handleElicitation(ctx context.Context, raw json.RawM
 		message:   askMessage(p.Message, questions),
 		questions: questions,
 		fields:    fields,
-		resultCh:  make(chan acp.ElicitationCreateResult, 1),
+		ready:     make(chan struct{}),
 	}
 	pe.eventID = "q-" + pe.id
 	if timeout > 0 {
@@ -143,12 +146,9 @@ func (s *managedACPSession) handleElicitation(ctx context.Context, raw json.RawM
 	}
 	pe.createdAtUnixMs = time.Now().UnixMilli()
 
+	pe.patchMu.Lock()
 	h.elicitations.add(pe)
 	h.markPendingChanged()
-	defer func() {
-		h.elicitations.remove(pe.id)
-		h.markPendingChanged()
-	}()
 
 	h.appendConvEvent(s.conversationID, &conversationsv1.ConversationEventItem{
 		Id:              pe.eventID,
@@ -161,27 +161,51 @@ func (s *managedACPSession) handleElicitation(ctx context.Context, raw json.RawM
 		PayloadJson:     pe.payload("pending", nil),
 		CreatedAtUnixMs: pe.createdAtUnixMs,
 	}, "")
+	pe.patchMu.Unlock()
 	h.setConversationRunning(s.conversationID, true, true)
 
-	if !pe.deadline.IsZero() {
-		pe.mu.Lock()
+	pe.mu.Lock()
+	if !pe.deadline.IsZero() && !pe.touched && pe.result.Action == "" {
 		pe.timer = time.AfterFunc(time.Until(pe.deadline), func() {
-			select {
-			case pe.resultCh <- acp.ElicitationCreateResult{Action: "cancel", Content: json.RawMessage(`{"timedOut":true}`)}:
-			default:
+			pe.mu.Lock()
+			defer pe.mu.Unlock()
+			if !pe.touched {
+				pe.resolveLocked(acp.ElicitationCreateResult{Action: "cancel", Content: json.RawMessage(`{"timedOut":true}`)})
 			}
 		})
-		pe.mu.Unlock()
 	}
+	pe.mu.Unlock()
 
-	var result acp.ElicitationCreateResult
 	select {
-	case result = <-pe.resultCh:
+	case <-pe.ready:
 	case <-ctx.Done():
-		result = acp.ElicitationCreateResult{Action: "cancel"}
+		pe.resolve(acp.ElicitationCreateResult{Action: "cancel"})
 	}
-	pe.stopTimer()
+	result := pe.result
+	h.markPendingChanged()
+	h.finishQuestion(pe)
+	h.elicitations.remove(pe.id)
+	s.mu.Lock()
+	stillRunning := s.activeTurn != nil
+	s.mu.Unlock()
+	h.setConversationRunning(s.conversationID, stillRunning, s.awaitsUser(""))
+	if pe.fields != nil && result.Action == "accept" {
+		content, err := formContent(pe.fields, result.Content)
+		if err != nil {
+			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: err.Error()}
+		}
+		result.Content = content
+	}
+	return result, nil
+}
 
+func (h *Handler) finishQuestion(pe *pendingElicitation) {
+	pe.patchMu.Lock()
+	defer pe.patchMu.Unlock()
+	if pe.flushed {
+		return
+	}
+	result := pe.result
 	status := "answered"
 	switch result.Action {
 	case "decline":
@@ -197,27 +221,41 @@ func (s *managedACPSession) handleElicitation(ctx context.Context, raw json.RawM
 	}
 	done := "done"
 	payload := pe.payload(status, result.Content)
-	h.patchConvEvent(&conversationsv1.PatchConversationEventRequest{
-		ConversationId: s.conversationID,
+	pe.flushed = h.patchConvEvent(&conversationsv1.PatchConversationEventRequest{
+		ConversationId: pe.sess.conversationID,
 		EventId:        pe.eventID,
 		Status:         &done,
 		PayloadJson:    &payload,
 		FinalFlush:     true,
 	})
-	h.setConversationRunning(s.conversationID, true, s.awaitsUser(pe.id))
-	if pe.fields != nil && result.Action == "accept" {
-		content, err := formContent(pe.fields, result.Content)
-		if err != nil {
-			return nil, &acp.RPCError{Code: acp.CodeInvalidParams, Message: err.Error()}
-		}
-		result.Content = content
-	}
-	return result, nil
 }
 
-func (pe *pendingElicitation) stopTimer() {
+func (pe *pendingElicitation) waiting() bool {
+	select {
+	case <-pe.ready:
+		return false
+	default:
+		return true
+	}
+}
+
+func (pe *pendingElicitation) resolve(result acp.ElicitationCreateResult) bool {
 	pe.mu.Lock()
 	defer pe.mu.Unlock()
+	return pe.resolveLocked(result)
+}
+
+func (pe *pendingElicitation) resolveLocked(result acp.ElicitationCreateResult) bool {
+	if pe.result.Action != "" {
+		return false
+	}
+	pe.result = result
+	pe.stopTimerLocked()
+	close(pe.ready)
+	return true
+}
+
+func (pe *pendingElicitation) stopTimerLocked() {
 	if pe.timer != nil {
 		pe.timer.Stop()
 		pe.timer = nil
@@ -314,10 +352,7 @@ func metaInt(meta map[string]any, key string) int64 {
 // cancelSessionElicitations ends the questions of a turn that stopped (the agent no longer waits for them).
 func (h *Handler) cancelSessionElicitations(s *managedACPSession) {
 	for _, pe := range h.elicitations.forSession(s) {
-		select {
-		case pe.resultCh <- acp.ElicitationCreateResult{Action: "cancel"}:
-		default:
-		}
+		pe.resolve(acp.ElicitationCreateResult{Action: "cancel"})
 	}
 }
 
@@ -338,9 +373,7 @@ func (h *Handler) AnswerElicitation(_ context.Context, req *connect.Request[acph
 	default:
 		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("unknown action %q", action))
 	}
-	select {
-	case pe.resultCh <- acp.ElicitationCreateResult{Action: action, Content: content}:
-	default:
+	if !pe.resolve(acp.ElicitationCreateResult{Action: action, Content: content}) {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("question was already answered"))
 	}
 	return connect.NewResponse(&acphostv1.AnswerElicitationResponse{}), nil
@@ -352,14 +385,20 @@ func (h *Handler) TouchElicitation(_ context.Context, req *connect.Request[acpho
 	if pe == nil || pe.sess.conversationID != strings.TrimSpace(req.Msg.GetConversationId()) {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("question is no longer waiting for an answer"))
 	}
+	pe.patchMu.Lock()
+	defer pe.patchMu.Unlock()
 	pe.mu.Lock()
-	already := pe.touched
-	pe.touched = true
-	pe.mu.Unlock()
-	if already {
+	if pe.result.Action != "" {
+		pe.mu.Unlock()
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("question is no longer waiting for an answer"))
+	}
+	if pe.touched {
+		pe.mu.Unlock()
 		return connect.NewResponse(&acphostv1.TouchElicitationResponse{}), nil
 	}
-	pe.stopTimer()
+	pe.touched = true
+	pe.stopTimerLocked()
+	pe.mu.Unlock()
 	payload := pe.payload("pending", nil)
 	h.patchConvEvent(&conversationsv1.PatchConversationEventRequest{
 		ConversationId: pe.sess.conversationID,
@@ -380,15 +419,8 @@ func (h *Handler) closePendingQuestions() {
 		pending = append(pending, pe)
 	}
 	h.elicitations.mu.Unlock()
-	done := "done"
 	for _, pe := range pending {
-		payload := pe.payload("cancelled", nil)
-		h.patchConvEvent(&conversationsv1.PatchConversationEventRequest{
-			ConversationId: pe.sess.conversationID,
-			EventId:        pe.eventID,
-			Status:         &done,
-			PayloadJson:    &payload,
-			FinalFlush:     true,
-		})
+		pe.resolve(acp.ElicitationCreateResult{Action: "cancel"})
+		h.finishQuestion(pe)
 	}
 }

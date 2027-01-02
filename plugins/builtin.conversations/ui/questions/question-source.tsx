@@ -8,7 +8,7 @@ import { t } from "@vantaloom/plugin-sdk/shared/i18n"
 import { QuestionCardBody } from "./question-card-body"
 import type { QuestionClient } from "./question-client"
 import { NS } from "./i18n"
-import { type AgentQuestion, manyQuestionsText, questionOf } from "./question-model"
+import { type AgentQuestion, manyQuestionsText, pendingQuestions } from "./question-model"
 
 export function createQuestionSource(client: QuestionClient): InputRequestSource {
   function Body(props: InputRequestBodyProps) {
@@ -21,9 +21,7 @@ export function createQuestionSource(client: QuestionClient): InputRequestSource
     select(events, { running }) {
       if (!running) return []
       const out: InputRequest[] = []
-      for (const event of events) {
-        const q = questionOf(event)
-        if (!q || q.status !== "pending") continue
+      for (const { event, question: q } of pendingQuestions(events)) {
         out.push({
           id: event.id,
           target: q.id,

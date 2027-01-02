@@ -6,6 +6,13 @@ import { useContributions } from "@vantaloom/workbench-kernel"
 
 import { INPUT_REQUEST_LISTS, type InputRequestSource, type PendingEvent, type PendingEventFeed } from "../modules/input-requests/extension-points"
 import { type PendingRequest, selectPendingRequests } from "./pending-select"
+import { isSettled, SettledRequests } from "./settled-requests"
+
+export const settledRequests = new SettledRequests()
+
+export function useSettledRequests(): ReadonlySet<string> {
+  return React.useSyncExternalStore(settledRequests.subscribe, settledRequests.snapshot, settledRequests.snapshot)
+}
 
 /** 各路 feed 的事件合在一起；没变时给同一个数组。 */
 function useFeedEvents(feeds: readonly PendingEventFeed[]): readonly PendingEvent[] {
@@ -38,10 +45,11 @@ export function usePendingRequests(): readonly PendingRequest[] {
   const feeds = useContributions<PendingEventFeed>(INPUT_REQUEST_LISTS.feeds)
   const sources = useContributions<InputRequestSource>(INPUT_REQUEST_LISTS.sources)
   const events = useFeedEvents(feeds)
+  const settled = useSettledRequests()
   return React.useMemo(() => {
-    const list = selectPendingRequests(events, sources)
+    const list = selectPendingRequests(events, sources).filter((p) => !isSettled(settled, p.conversationId, p.key))
     return list.sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0))
-  }, [events, sources])
+  }, [events, sources, settled])
 }
 
 /** 各路 feed 的第一份完整清单都到手了没有。 */

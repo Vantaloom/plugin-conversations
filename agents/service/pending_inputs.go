@@ -52,6 +52,9 @@ func (h *Handler) pendingInputs() []*harnessv1.PendingUserInput {
 
 	h.elicitations.mu.Lock()
 	for _, pe := range h.elicitations.items {
+		if !pe.waiting() { // resolved, but the final conversation patch may still be in flight
+			continue
+		}
 		out = append(out, &harnessv1.PendingUserInput{
 			ConversationId:  pe.sess.conversationID,
 			EventId:         pe.eventID,
@@ -99,7 +102,7 @@ func (s *managedACPSession) awaitsUser(exceptElicitationID string) bool {
 		return true
 	}
 	for _, pe := range s.host.elicitations.forSession(s) {
-		if pe.id != exceptElicitationID {
+		if pe.id != exceptElicitationID && pe.waiting() {
 			return true
 		}
 	}
