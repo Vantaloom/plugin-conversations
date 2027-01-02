@@ -17,6 +17,7 @@ import (
 )
 
 type managedACPSession struct {
+	pendingMu      sync.Mutex
 	host           *Handler
 	conversationID string
 

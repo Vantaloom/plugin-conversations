@@ -88,22 +88,26 @@ func (h *Handler) markPendingChanged() {
 	}
 }
 
-// awaitsUser: the session still waits on the user for something other than the elicitation exceptID (a permission
-// request or another question). Decides the conversation's pending flag when one of them is settled, so answering a
-// question does not clear the flag of a permission request still waiting, and the other way round.
-func (s *managedACPSession) awaitsUser(exceptElicitationID string) bool {
+// Serialize the snapshot and write across approvals and questions. Only
+// turn lifecycle code owns Running, especially after Stop or rollback.
+func (s *managedACPSession) syncPendingInputs() {
+	s.pendingMu.Lock()
+	defer s.pendingMu.Unlock()
 	s.mu.Lock()
+	turn := s.activeTurn
 	approvals := len(s.approvals)
 	s.mu.Unlock()
-	if approvals > 0 {
-		return true
+	if turn == nil || s.superseded.Load() {
+		return
 	}
+	pending := approvals > 0
 	for _, pe := range s.host.elicitations.forSession(s) {
-		if pe.id != exceptElicitationID {
-			return true
+		if pe.turn == turn {
+			pending = true
+			break
 		}
 	}
-	return false
+	s.host.updateRunFlags(s.conversationID, nil, pending)
 }
 
 func (h *Handler) ListPendingInputs(

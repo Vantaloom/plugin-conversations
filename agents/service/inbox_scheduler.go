@@ -224,7 +224,7 @@ func (h *Handler) fireScheduled(convID, id string) {
 		h.markFired(convID, id)
 		return
 	}
-	if err := h.startTurnFromInbox(convID, []string{id}); err != nil {
+	if err := h.startInboxTurn(convID, []string{id}, true); err != nil {
 		log.Printf("[acp-host] inbox: scheduled send %s/%s: %v", convID, id, err)
 	}
 }

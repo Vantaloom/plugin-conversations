@@ -103,6 +103,7 @@ func (s *managedACPSession) finalizeTurn(expectedSeq uint64, turnErr error) {
 	if !wasCurrentTurn {
 		return
 	}
+	s.host.cancelTurnElicitations(s, ts)
 	defer s.logTurnTiming(ts, "finalize_returned", finalizeStarted)
 	s.host.timings.record("conversation=%s round=%s turn=%d stage=final_flush_returned finalize_start_ms=%d elapsed_ms=%d cancelled=%t failed=%t",
 		timingID(s.conversationID), timingID(roundID), ts.seq, finalizeStarted.UnixMilli(), time.Since(finalizeStarted).Milliseconds(), isCancelled, turnErr != nil)
@@ -119,7 +120,6 @@ func (s *managedACPSession) finalizeTurn(expectedSeq uint64, turnErr error) {
 	for _, tc := range dangling {
 		s.host.patchConvEvent(closeDanglingTool(s.conversationID, tc))
 	}
-	s.host.cancelSessionElicitations(s)
 	for _, ap := range orphanApprovals {
 		select {
 		case ap.decisionCh <- acp.ApprovalDecisionOutcome{Cancelled: true}:
@@ -182,7 +182,9 @@ func (s *managedACPSession) finalizeTurn(expectedSeq uint64, turnErr error) {
 		s.host.sessMu.Unlock()
 		if stillOwner {
 			started := time.Now()
+			s.pendingMu.Lock()
 			ok := s.host.setConversationRunning(s.conversationID, false, false)
+			s.pendingMu.Unlock()
 			s.host.timings.record("conversation=%s turn=%d stage=running_false elapsed_ms=%d ok=%t",
 				timingID(s.conversationID), ts.seq, time.Since(started).Milliseconds(), ok)
 		}

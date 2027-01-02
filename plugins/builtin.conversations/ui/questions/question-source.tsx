@@ -18,8 +18,8 @@ export function createQuestionSource(client: QuestionClient): InputRequestSource
     id: "agent-questions",
     order: 20,
     locksComposer: true,
-    select(events, { running }) {
-      if (!running) return []
+    select(events, { running, live }) {
+      if (!running || !live) return []
       const out: InputRequest[] = []
       for (const event of events) {
         const q = questionOf(event)

@@ -117,8 +117,13 @@ func isAssimilatedToolFlowEvent(ev *conversationsv1.ConversationEventItem) bool 
 	switch ev.GetKind() {
 	case "read", "search", "change", "tool", "plan",
 		"browser", "agent", "subagent", "memory", "skill",
-		"plan-question", "process", "mcp-install", "question":
+		"process", "mcp-install":
 		return true
+	case "question", "plan-question":
+		// Elicitation cards are persisted beside the actual tool. Their
+		// localized titles and event IDs are not model tool calls.
+		_, name, _, _ := parseStoredToolMeta(ev)
+		return name != ""
 	case "user", "nudge", "system-note", "compression", "thought", "assistant", "done", "error", "permission":
 		return false
 	default:
@@ -176,7 +181,7 @@ func parseStoredToolMeta(ev *conversationsv1.ConversationEventItem) (callID, too
 			acpKind = "execute"
 		}
 	}
-	if toolName == "" && ev.GetKind() != "plan" {
+	if toolName == "" && ev.GetKind() != "plan" && ev.GetKind() != "question" && ev.GetKind() != "plan-question" {
 		toolName = inferToolNameFromKindAndTitle(acpKind, ev.GetTitle())
 	}
 	return callID, toolName, acpKind, trackMode

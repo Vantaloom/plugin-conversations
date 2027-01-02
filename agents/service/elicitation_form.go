@@ -213,19 +213,24 @@ func formContent(fields map[string]formField, cardAnswers json.RawMessage) (json
 			if len(vals) > 0 {
 				out[a.ID] = vals
 			}
-		case "number", "integer":
+		case "integer":
+			if custom == "" {
+				continue
+			}
+			n, err := strconv.ParseInt(custom, 10, 64)
+			if err != nil {
+				return nil, fmt.Errorf("%s: expected an integer", a.ID)
+			}
+			out[a.ID] = n
+		case "number":
 			if custom == "" {
 				continue
 			}
 			n, err := strconv.ParseFloat(custom, 64)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %q is not a number", a.ID, custom)
+				return nil, fmt.Errorf("%s: expected a number", a.ID)
 			}
-			if f.typ == "integer" {
-				out[a.ID] = int64(n)
-			} else {
-				out[a.ID] = n
-			}
+			out[a.ID] = n
 		default:
 			if len(a.Selected) > 0 {
 				if v, ok := f.values[a.Selected[0]]; ok {

@@ -38,6 +38,10 @@ func (h *Handler) afterTurnSettled(convID string, template *acphostv1.StartTurnR
 		return false
 	}
 	h.inbox.mu.Lock()
+	if h.inbox.interrupted[convID] {
+		h.inbox.mu.Unlock()
+		return false
+	}
 	h.inbox.lastTurnEnd[convID] = time.Now()
 	if template != nil {
 		saved := template.CloneVT()
@@ -140,17 +144,37 @@ func (h *Handler) readInbox(ctx context.Context, convID string) ([]*conversation
 }
 
 func (h *Handler) startTurnFromInbox(convID string, ids []string) error {
+	return h.startInboxTurn(convID, ids, false)
+}
+
+var errInboxHeld = errors.New("automatic wake stopped")
+
+func (h *Handler) startInboxTurn(convID string, ids []string, scheduled bool) error {
 	if h.paused(convID) {
 		return errors.New("automatic wake paused")
 	}
 	if h.conversationClosed(convID) {
 		return errConversationClosed
 	}
+	// Cover the handoff itself: Stop and rollback must see the wake even
+	// before StartTurn registers it. A scheduled send has its own trigger.
+	lk := h.convMutationLock(convID)
+	lk.Lock()
+	starting, release := h.markTurnStarting(convID)
+	lk.Unlock()
+	defer release()
+	defer starting.stop()
+	h.inbox.mu.Lock()
+	held := h.inbox.interrupted[convID]
+	h.inbox.mu.Unlock()
+	if held && !scheduled {
+		return errInboxHeld
+	}
 	template, err := h.turnTemplate(convID)
 	if err != nil {
 		return err
 	}
-	taken, events, err := h.takeInbox(context.Background(), convID, "", nil, slices.Compact(slices.Sorted(slices.Values(ids))))
+	taken, events, err := h.takeInbox(starting.ctx, convID, "", nil, slices.Compact(slices.Sorted(slices.Values(ids))))
 	if err != nil {
 		return err
 	}
@@ -163,7 +187,7 @@ func (h *Handler) startTurnFromInbox(convID string, ids []string) error {
 	req.Attachments = inboxPromptAttachments(taken)
 	req.WaitUntilComplete = false
 	req.Meta = &commonv1.CommandMeta{TargetNodeId: "local", Qos: commonv1.QosTier_QOS_TIER_P0_INTERACTIVE}
-	_, err = h.StartTurn(hostStartedTurn(context.Background()), connect.NewRequest(req))
+	_, err = h.StartTurn(hostStartedTurn(starting.ctx), connect.NewRequest(req))
 	return err
 }
 
@@ -322,6 +346,9 @@ func (h *Handler) dispatchIdleInbox(convID string, ids []string, overrideStop bo
 		return "held", nil
 	}
 	if err := h.startTurnFromInbox(convID, ids); err != nil {
+		if errors.Is(err, errInboxHeld) {
+			return "held", nil
+		}
 		return "", err
 	}
 	return "woke", nil

@@ -45,7 +45,8 @@ export function remoteWaitingKey(records: ReadonlyArray<ConversationRecord>): Ma
   for (const r of records) {
     if (!r.machine || r.machine === "local" || !(r.running && r.pendingApproval)) continue
     const list = byNode.get(r.machine) ?? []
-    list.push(r.id)
+    // 同一会话可能连续提问，或同时有审批，期间 pendingApproval 一直为真。
+    list.push(r.updatedAt ? `${r.id}:${r.updatedAt}` : r.id)
     byNode.set(r.machine, list)
   }
   const out = new Map<string, string>()

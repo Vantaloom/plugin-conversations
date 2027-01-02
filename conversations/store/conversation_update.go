@@ -247,6 +247,14 @@ func (e *Engine) StopConversationRun(convID string) (*conversationsv1.Conversati
 
 	if idx, err := e.ensureIndexLocked(ce); err == nil {
 		e.flushLiveEventsLocked(ce, idx)
+		// A sender can ask for the outcome immediately, before another
+		// message starts a round and marks this one interrupted.
+		if n := idx.Rounds.Len(); n > 0 {
+			last := idx.Rounds.Ptr(uint32(n - 1))
+			if last.Flags&(roundFlagHasFinal|roundFlagHasError) == 0 {
+				last.Flags |= roundFlagInterrupted
+			}
+		}
 		_ = WriteRoundsIdxFile(ce.dir, idx, false)
 		ce.dirtyIndex = false
 	}

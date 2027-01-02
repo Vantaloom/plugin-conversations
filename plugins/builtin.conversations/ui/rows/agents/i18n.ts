@@ -53,7 +53,7 @@ export const MESSAGES = {
     "orch.delivered": "已送达",
     "orch.woke": "已唤醒",
     "orch.held": "已排队",
-    "orch.awaitReply": "等回音",
+    "orch.awaitReply": "已请求回信通知",
     "notice.label": "通知",
   },
   en: {
@@ -108,7 +108,7 @@ export const MESSAGES = {
     "orch.delivered": "delivered",
     "orch.woke": "woke it",
     "orch.held": "queued",
-    "orch.awaitReply": "awaiting reply",
+    "orch.awaitReply": "reply notification requested",
     "notice.label": "Notice",
   },
 } as const

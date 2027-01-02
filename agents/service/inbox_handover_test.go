@@ -344,3 +344,15 @@ func TestHeldWakeQueuesWithoutStartingATurn(t *testing.T) {
 		t.Fatalf("the note must wait in the inbox, queued = %d", n)
 	}
 }
+
+// A notice arriving at the end of a prompt races with the user's stop.
+func TestStoppedTurnCannotHandOffLateMail(t *testing.T) {
+	store := &inboxConvStore{queued: []*conversationsv1.QueuedPromptItem{
+		{Id: "late-mail", Kind: inboxKindNotice, Source: "session-notice", Content: "finished"},
+	}}
+	h := inboxHandler(t, store)
+	h.noteUserStop("c1")
+	if h.afterTurnSettled("c1", nil) || len(store.takeLog()) != 0 || len(store.queuedSnapshot()) != 1 || h.conversationBusy("c1") {
+		t.Fatal("late settle consumed a notice or restarted the stopped conversation")
+	}
+}

@@ -171,3 +171,34 @@ func TestSubscriptionsSurviveARestart(t *testing.T) {
 		t.Fatal("the cut-off subscription must be settled, the working one kept")
 	}
 }
+
+func TestHeldMailDoesNotPromiseAReply(t *testing.T) {
+	f := newFixture(t, "")
+	f.store.put(session("conv-b", "乙"))
+	f.store.put(session("conv-a", "甲"))
+	f.waker.delivery["conv-a"] = "held"
+	text, isErr := f.call(t, "conv-b", "vantaloom_session_send", `{"session_id":"conv-a","notify_on_response":true,"message":"开工"}`)
+	if isErr || !strings.Contains(text, "Not subscribed") || f.h.settle.has("conv-b", "conv-a") {
+		t.Fatalf("waiting on a held message: %s", text)
+	}
+}
+
+func TestRollbackDoesNotReportAnOlderReply(t *testing.T) {
+	f := newFixture(t, "")
+	f.store.put(session("conv-b", "乙"))
+	a := session("conv-a", "甲")
+	a.RoundCount = 2
+	f.store.put(a)
+	f.store.setState("conv-a", true, false)
+	f.call(t, "conv-b", "vantaloom_session_send", `{"session_id":"conv-a","notify_on_response":true}`)
+	lastRound(f, "conv-a", false, false, "旧回复")
+	after := f.store.get("conv-a").CloneVT()
+	after.Running = false
+	after.RoundCount = 1
+	f.store.put(after)
+	f.h.OnDirectoryDelta(upsert(after))
+	n := f.nextNotice(t, "conv-b")
+	if !strings.Contains(n.GetText(), "stopped") || strings.Contains(n.GetText(), "旧回复") || f.h.settle.has("conv-b", "conv-a") {
+		t.Fatalf("stale reply after rollback: %s", n.GetText())
+	}
+}
