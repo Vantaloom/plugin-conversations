@@ -32,5 +32,6 @@ test("L55 改会话的四个工具也是同伴行：没给对方的 fork / 改�
 test("行尾小字：交付结果在前，要了回音再加一个", () => {
   assert.deepEqual(peerHintKeys({ action: "send", delivery: "next_step", notify: true }), ["orch.delivered", "orch.awaitReply"])
   assert.deepEqual(peerHintKeys({ action: "send", delivery: "held" }), ["orch.held"])
+  assert.deepEqual(peerHintKeys({ action: "send", delivery: "held", notify: true }), ["orch.held"])
   assert.deepEqual(peerHintKeys({ action: "subscribe", notify: true }), ["orch.awaitReply"])
 })

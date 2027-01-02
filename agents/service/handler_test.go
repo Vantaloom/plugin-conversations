@@ -44,6 +44,7 @@ type memConvRecorder struct {
 	eventsByConv    map[string][]*conversationsv1.ConversationEventItem
 	eventByID       map[string]*conversationsv1.ConversationEventItem
 	patchCount      atomic.Uint64
+	beforePatch     func(context.Context, *conversationsv1.PatchConversationEventRequest)
 	truncations     []string // "<conversation>@<round>" per TruncateAfterRound call
 	// activeSettings: the last turn settings written per conversation ([model, mode, effort]).
 	activeSettings map[string][3]string
@@ -117,9 +118,12 @@ func (m *memConvRecorder) AppendConversationEvent(
 }
 
 func (m *memConvRecorder) PatchConversationEvent(
-	_ context.Context,
+	ctx context.Context,
 	req *connect.Request[conversationsv1.PatchConversationEventRequest],
 ) (*connect.Response[conversationsv1.PatchConversationEventResponse], error) {
+	if m.beforePatch != nil {
+		m.beforePatch(ctx, req.Msg)
+	}
 	m.patchCount.Add(1)
 	m.mu.Lock()
 	defer m.mu.Unlock()

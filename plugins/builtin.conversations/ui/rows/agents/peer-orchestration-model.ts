@@ -66,6 +66,6 @@ export function peerHintKeys(o: PeerOrchestration): string[] {
   if (o.delivery === "next_step") keys.push("orch.delivered")
   else if (o.delivery === "woke") keys.push("orch.woke")
   else if (o.delivery === "held") keys.push("orch.held")
-  if (o.notify) keys.push("orch.awaitReply")
+  if (o.notify && o.delivery !== "held") keys.push("orch.awaitReply")
   return keys
 }

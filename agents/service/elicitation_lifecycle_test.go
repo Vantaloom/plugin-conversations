@@ -11,29 +11,10 @@ import (
 
 	acphostv1 "vantaloom.dev/proto/gen/vantaloom/plugins/acp_host/v1"
 	conversationsv1 "vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1"
-	"vantaloom.dev/proto/gen/vantaloom/plugins/conversations/v1/conversationsv1connect"
 	"vantaloom.dev/sdk/go/acp"
 )
 
 const askRaw = `{"mode":"form","_meta":{"vantaloom/questions":[{"id":"q1","question":"要采用哪个方案？","allowCustom":true}]}}`
-
-type delayedQuestionPatch struct {
-	conversationsv1connect.ConversationsServiceClient
-	started chan struct{}
-	release chan struct{}
-}
-
-func (d *delayedQuestionPatch) PatchConversationEvent(ctx context.Context, req *connect.Request[conversationsv1.PatchConversationEventRequest]) (*connect.Response[conversationsv1.PatchConversationEventResponse], error) {
-	if req.Msg.GetFinalFlush() && strings.HasPrefix(req.Msg.GetEventId(), "q-") {
-		close(d.started)
-		select {
-		case <-d.release:
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		}
-	}
-	return d.ConversationsServiceClient.PatchConversationEvent(ctx, req)
-}
 
 func TestStopDuringQuestionFlushAllowsRollback(t *testing.T) {
 	h, rec, _, cleanup := setupTestHost(t)
@@ -41,8 +22,16 @@ func TestStopDuringQuestionFlushAllowsRollback(t *testing.T) {
 	const cid = "mail-receiver"
 	s := fakeLiveSession(h, cid, true)
 	s.activeTurn.roundID = "mail-round"
-	d := &delayedQuestionPatch{h.convClient, make(chan struct{}), make(chan struct{})}
-	h.convClient = d
+	started, release := make(chan struct{}), make(chan struct{})
+	rec.beforePatch = func(ctx context.Context, req *conversationsv1.PatchConversationEventRequest) {
+		if req.GetFinalFlush() && strings.HasPrefix(req.GetEventId(), "q-") {
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+		}
+	}
 	done := make(chan any, 1)
 	go func() {
 		res, _ := s.handleElicitation(t.Context(), json.RawMessage(askRaw))
@@ -53,14 +42,14 @@ func TestStopDuringQuestionFlushAllowsRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	select {
-	case <-d.started:
+	case <-started:
 	case <-time.After(2 * time.Second):
 		t.Fatal("cancel did not finish question")
 	}
 	if len(listPending(t, h)) != 0 {
 		t.Error("cancelled question still locks composer during flush")
 	}
-	close(d.release)
+	close(release)
 	select {
 	case res := <-done:
 		if res == nil || res.(acp.ElicitationCreateResult).Action != "cancel" {
@@ -74,6 +63,23 @@ func TestStopDuringQuestionFlushAllowsRollback(t *testing.T) {
 	}
 	if _, err := h.RollbackContext(t.Context(), connect.NewRequest(&acphostv1.RollbackContextRequest{ConversationId: cid, RoundId: "mail-round", Inclusive: true})); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestQuestionTimeoutClearsPending(t *testing.T) {
+	h, rec, _, cleanup := setupTestHost(t)
+	defer cleanup()
+	s := fakeLiveSession(h, "expire", true)
+	raw := strings.Replace(askRaw, `"_meta":{`, `"_meta":{"vantaloom/timeoutSeconds":1,`, 1)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	res, err := s.handleElicitation(ctx, json.RawMessage(raw))
+	if err != nil || res.(acp.ElicitationCreateResult).Action != "cancel" || ctx.Err() != nil {
+		t.Fatalf("question did not expire: %v %v", res, err)
+	}
+	events := rec.snapshotEvents("expire")
+	if len(listPending(t, h)) != 0 || rec.pendingFlag("expire") || len(events) != 1 || !strings.Contains(events[0].GetPayloadJson(), `"status":"expired"`) {
+		t.Fatalf("expired question left pending: %v", events)
 	}
 }
 
