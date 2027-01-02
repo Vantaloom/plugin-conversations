@@ -296,7 +296,7 @@ func (w *settleWatch) observeOnNode(targetNode string, c *conversationsv1.Conver
 			continue
 		}
 		s.Blocked = st == stateBlocked
-		if st == stateIdle && (s.BusyObserved || c.GetRoundCount() > s.BaselineRounds) {
+		if st == stateIdle && (s.BusyObserved || c.GetRoundCount() != s.BaselineRounds) {
 			turnEnded = true
 		} else if st == stateWorking && c.GetRoundCount() > s.BaselineRounds {
 			turnEnded = true
@@ -415,8 +415,9 @@ func (w *settleWatch) confirmTurnEnd(ref targetRef) {
 	rounds, _ := w.recentRounds(ctx, ref, 3)
 
 	type settledSub struct {
-		sub   subscription
-		round *conversationsv1.RoundSummary
+		sub        subscription
+		round      *conversationsv1.RoundSummary
+		rolledBack bool
 	}
 	var due []settledSub
 	w.mu.Lock()
@@ -425,6 +426,11 @@ func (w *settleWatch) confirmTurnEnd(ref targetRef) {
 			continue
 		}
 		if st == stateIdle {
+			if c.GetRoundCount() < s.BaselineRounds {
+				due = append(due, settledSub{sub: *s, rolledBack: true})
+				delete(w.subs, k)
+				continue
+			}
 			lastIDChanged := len(rounds) > 0 && rounds[len(rounds)-1].GetRoundId() != "" && rounds[len(rounds)-1].GetRoundId() != s.BaselineLastRoundID
 			if s.BusyObserved || c.GetRoundCount() > s.BaselineRounds || lastIDChanged {
 				var lastR *conversationsv1.RoundSummary
@@ -471,6 +477,9 @@ func (w *settleWatch) confirmTurnEnd(ref targetRef) {
 	w.persist()
 	for _, item := range due {
 		kind, at, reply := roundOutcome(item.round)
+		if item.rolledBack {
+			kind = settleStopped
+		}
 		w.deliver(item.sub, titleOf(c), kind, at, reply, true)
 	}
 }

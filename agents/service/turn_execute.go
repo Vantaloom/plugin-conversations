@@ -159,7 +159,14 @@ func (s *managedACPSession) runTurn(ctx context.Context, req *acphostv1.StartTur
 		}
 	}
 
-	s.host.setConversationRunning(s.conversationID, true, false)
+	s.pendingMu.Lock()
+	s.mu.Lock()
+	current := s.activeTurn == ts && !s.closed && promptCtx.Err() == nil
+	s.mu.Unlock()
+	if current {
+		s.host.setConversationRunning(s.conversationID, true, false)
+	}
+	s.pendingMu.Unlock()
 
 	// Coalesce high-frequency streaming deltas (`35ms` tick) so 10k chunks/sec never thrash IPC or disk!
 	flushDone := make(chan struct{})

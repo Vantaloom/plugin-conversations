@@ -37,7 +37,7 @@ export function selectPendingRequests(
   const seen = new Set<string>()
   for (const [conversationId, list] of byConversation) {
     for (const source of ordered) {
-      for (const request of source.select(list, { running: true })) {
+      for (const request of source.select(list, { running: true, live: true })) {
         const key = `${source.id}:${request.id}`
         if (seen.has(`${conversationId}\u0000${key}`)) continue
         seen.add(`${conversationId}\u0000${key}`)

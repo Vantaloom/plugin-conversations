@@ -93,7 +93,8 @@ export interface InputRequestSource {
    * 按事件顺序挑出这个会话里待处理的请求（纯函数，输入没变就给出同样的结果）。running = 会话正在跑：
    * 停下来的会话不会再等谁回应，留在事件里的「待处理」是没收尾的残留（比如插件重启），不该再弹出来。
    */
-  select(events: readonly AgentConversationFlowEvent[], context: { running: boolean }): InputRequest[]
+  /** live 表示宿主目前仍接受决定的请求清单。历史事件可能来自已结束的轮次。 */
+  select(events: readonly AgentConversationFlowEvent[], context: { running: boolean; live?: boolean }): InputRequest[]
   /** 默认卡片（同意 / 拒绝 + 附言）上的决定；自带 Body 的来源用不到。 */
   decide(decision: InputRequestDecision): void
   /** 自带的卡片内容（标题行、左右切换、倒计时仍由卡片画）；不给 = 默认的原文 + 同意 / 拒绝 + 附言。 */

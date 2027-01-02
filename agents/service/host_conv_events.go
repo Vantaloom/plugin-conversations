@@ -158,6 +158,10 @@ func (h *Handler) appendPlanEvent(convID, roundID, runID, evID, title, status, p
 }
 
 func (h *Handler) setConversationRunning(convID string, running bool, pendingApproval bool) bool {
+	return h.updateRunFlags(convID, &running, pendingApproval)
+}
+
+func (h *Handler) updateRunFlags(convID string, running *bool, pendingApproval bool) bool {
 	if h.convClient == nil {
 		return false
 	}
@@ -167,7 +171,7 @@ func (h *Handler) setConversationRunning(convID string, running bool, pendingApp
 	_, err := h.convClient.UpdateConversation(ctx, connect.NewRequest(&conversationsv1.UpdateConversationRequest{
 		Meta:                  &commonv1.CommandMeta{TargetNodeId: "local"},
 		ConversationId:        convID,
-		Running:               &running,
+		Running:               running,
 		PendingApproval:       &pendingApproval,
 		PendingApprovalSource: &pendingSource,
 	}))

@@ -128,6 +128,10 @@ func (h *Handler) runSessionSend(ctx context.Context, caller string, raw []byte)
 		return "", fmt.Errorf("deliver to %s: %w", target, err)
 	}
 	delivery := res.Msg.GetDelivery()
+	if subscribe && delivery == "held" {
+		h.settle.cancelOnNode(caller, targetNode, target)
+		subscribeNote = "Not subscribed: the message is held. Do not wait for a reply."
+	}
 	if subscribe && delivery == "woke" {
 		h.settle.markWokeOnNode(caller, targetNode, target)
 	}

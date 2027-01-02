@@ -66,6 +66,9 @@ func (h *Handler) StartTurn(
 	ctx, cancelStart := context.WithCancel(ctx)
 	defer cancelStart()
 	defer context.AfterFunc(starting.ctx, cancelStart)()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 
 	contract, prefixHash := h.fetchHarnessContractAndHash(ctx, convID)
 

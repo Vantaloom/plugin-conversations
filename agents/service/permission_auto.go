@@ -365,15 +365,14 @@ func (s *managedACPSession) answerGateCard(ctx, gctx context.Context, p acp.Requ
 		PayloadJson:     string(payloadBytes),
 		CreatedAtUnixMs: pa.createdAtUnixMs,
 	}, "")
-	s.host.setConversationRunning(s.conversationID, true, true)
+	s.syncPendingInputs()
 	defer func() {
 		s.mu.Lock()
 		delete(s.approvals, approvalID)
-		stillRunning := s.activeTurn != nil
 		s.mu.Unlock()
 		s.host.unregisterApprovalRoute(approvalID)
 		s.host.markPendingChanged()
-		s.host.setConversationRunning(s.conversationID, stillRunning, s.awaitsUser(""))
+		s.syncPendingInputs()
 	}()
 
 	started := time.Now()

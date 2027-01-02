@@ -24,11 +24,15 @@ export function QuestionCardBody({ conversationId, request, onDone, client }: In
   const question = request.payload as AgentQuestion
   const [draft, setDraft] = React.useState<Draft>({})
   const touchedRef = React.useRef(false)
+  const [sending, setSending] = React.useState(false)
 
   const touch = () => {
     if (touchedRef.current || !request.deadline) return
     touchedRef.current = true
-    client.touch(conversationId, question.id).catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+    client.touch(conversationId, question.id).catch((err) => {
+      touchedRef.current = false
+      toast.error(err instanceof Error ? err.message : String(err))
+    })
   }
 
   const answered = (q: AskedQuestion) => {
@@ -37,19 +41,29 @@ export function QuestionCardBody({ conversationId, request, onDone, client }: In
   }
   const canSubmit = question.questions.every((q) => q.optional || answered(q))
 
+  const send = async (decide: () => Promise<void>) => {
+    if (sending) return
+    setSending(true)
+    try {
+      await decide()
+      onDone()
+    } catch (err) {
+      setSending(false)
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   const submit = () => {
     if (!canSubmit) return
     const answers: QuestionAnswer[] = question.questions.map((q) => {
       const d = draft[q.id] ?? { selected: [], custom: "" }
       return { id: q.id, selected: d.selected, ...(d.custom.trim() ? { custom: d.custom.trim() } : {}) }
     })
-    onDone()
-    client.answer(conversationId, question.id, answers).catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+    void send(() => client.answer(conversationId, question.id, answers))
   }
 
   const skip = () => {
-    onDone()
-    client.skip(conversationId, question.id).catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+    void send(() => client.skip(conversationId, question.id))
   }
 
   const toggle = (q: AskedQuestion, label: string) => {
@@ -101,10 +115,10 @@ export function QuestionCardBody({ conversationId, request, onDone, client }: In
       </div>
       <div className="flex min-w-0 items-center gap-1.5 px-1 pb-0.5 pt-1.5">
         {single?.allowCustom ? customOf(single, "flex-1") : <span className="flex-1" />}
-        <Button type="button" size="sm" variant="outline" onClick={skip}>
+        <Button type="button" size="sm" variant="outline" disabled={sending} onClick={skip}>
           {_t("action.skip")}
         </Button>
-        <Button type="button" size="sm" disabled={!canSubmit} onClick={submit}>
+        <Button type="button" size="sm" disabled={!canSubmit || sending} onClick={submit}>
           {_t("action.submit")}
           <Kbd className="h-4 bg-primary-foreground/15 text-primary-foreground/80">Enter</Kbd>
         </Button>

@@ -26,6 +26,28 @@ const settle = async () => {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
 
+test("连续提问只接收当前轮的清单，等待标志没变也能换题", async () => {
+  const pulls: Array<(events: PendingEvent[]) => void> = []
+  const lists = new RemotePendingLists(
+    () => new Promise((resolve) => pulls.push(resolve)),
+    () => {},
+    (err) => assert.fail(String(err))
+  )
+  lists.sync(waiting)
+  lists.sync([])
+  lists.sync(waiting)
+  const current = { ...card, event: { ...card.event, id: "ev-2" } }
+  pulls[1]!([current])
+  await settle()
+  pulls[0]!([card])
+  await settle()
+  assert.deepEqual(lists.events(), [current])
+  lists.sync(waiting.map((r) => ({ ...r, updatedAt: 123 })))
+  pulls[2]!([])
+  await settle()
+  assert.deepEqual(lists.events(), [])
+})
+
 test("拉不到就隔一会再拉，直到拿到，只报一次错", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const { lists, seen } = remoteMachine(2)

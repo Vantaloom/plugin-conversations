@@ -53,3 +53,26 @@ func TestPendingApprovalIsAnyOfItsSources(t *testing.T) {
 		t.Fatal("after a stop no stale share may turn the flag back on")
 	}
 }
+
+func TestStoppedQuestionRoundReportsInterrupted(t *testing.T) {
+	e, err := OpenEngine(Options{RootDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if _, err = e.CreateConversation(&conversationsv1.CreateConversationRequest{ConversationId: "wait", Title: "wait"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range []string{"user", "question"} {
+		if _, _, err = e.AppendEvent(&conversationsv1.AppendConversationEventRequest{ConversationId: "wait", Event: &conversationsv1.ConversationEventItem{Id: kind, RoundId: "wait-1", Kind: kind, Title: kind}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = e.StopConversationRun("wait"); err != nil {
+		t.Fatal(err)
+	}
+	rounds, _, _, _, err := e.ListRounds(&conversationsv1.ListRoundsRequest{ConversationId: "wait"})
+	if err != nil || len(rounds) != 1 || !rounds[0].GetInterrupted() {
+		t.Fatalf("stop was not visible to the sender: %v %v", rounds, err)
+	}
+}

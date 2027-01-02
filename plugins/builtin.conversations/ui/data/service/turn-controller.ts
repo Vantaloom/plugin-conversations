@@ -409,10 +409,9 @@ export class TurnController {
             { headers }
           ),
         ])
-        const stopRes = results[1]!
-        if (stopRes.status === "rejected") {
-          throw stopRes.reason
-        }
+        const [cancel, stop] = results
+        if (stop.status === "rejected") throw stop.reason
+        if (cancel.status === "rejected") this.env.notifyError(formatRpcError(cancel.reason))
       } catch (err) {
         if (st && prevRunning && this.getStopEpoch(id) === nextEpoch) {
           st.running = prevRunning

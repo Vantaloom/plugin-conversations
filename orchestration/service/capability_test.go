@@ -261,7 +261,31 @@ func TestWaitEndsWhenSomethingArrives(t *testing.T) {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := f.h.runWait(ctx, "conv-me", []byte(`{"seconds":600,"reason":"waiting for a reply"}`))
+		done <- err
+	}()
+	hasWaiter := func() bool {
+		f.h.waiters.mu.Lock()
+		defer f.h.waiters.mu.Unlock()
+		return len(f.h.waiters.byConv["conv-me"]) > 0
+	}
+	for deadline := time.Now().Add(time.Second); !hasWaiter(); time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("wait never registered")
+		}
+	}
 	cancel()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "the turn was stopped") || hasWaiter() {
+			t.Fatalf("stop did not release the active waiter: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("wait did not end on cancellation")
+	}
 	res, _ := f.h.InvokeCapabilityTool(ctx, connect.NewRequest(&harnessv1.InvokeCapabilityToolRequest{ConversationId: "conv-me", ToolName: "vantaloom_wait", ArgumentsJson: `{"seconds":30,"reason":"x"}`}))
 	if !res.Msg.GetIsError() || !strings.Contains(res.Msg.GetContentText(), "cancelled") {
 		t.Fatalf("cancelled wait: %q", res.Msg.GetContentText())

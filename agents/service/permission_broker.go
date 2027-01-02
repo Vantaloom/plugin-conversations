@@ -400,16 +400,15 @@ func (s *managedACPSession) handlePermissionRequest(ctx context.Context, p acp.R
 		PayloadJson:     string(payloadBytes),
 		CreatedAtUnixMs: pa.createdAtUnixMs,
 	}, "")
-	s.host.setConversationRunning(s.conversationID, true, true)
+	s.syncPendingInputs()
 
 	defer func() {
 		s.mu.Lock()
 		delete(s.approvals, approvalID)
-		stillRunning := s.activeTurn != nil
 		s.mu.Unlock()
 		s.host.unregisterApprovalRoute(approvalID)
 		s.host.markPendingChanged()
-		s.host.setConversationRunning(s.conversationID, stillRunning, s.awaitsUser(""))
+		s.syncPendingInputs()
 	}()
 
 	select {
