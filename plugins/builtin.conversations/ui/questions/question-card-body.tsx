@@ -15,6 +15,7 @@ import { useT } from "@vantaloom/plugin-sdk/shared/i18n"
 
 import { NS } from "./i18n"
 import type { QuestionClient } from "./question-client"
+import { runQuestionAction } from "./question-action"
 import type { AgentQuestion, AskedQuestion, QuestionAnswer } from "./question-model"
 
 type Draft = Record<string, { selected: string[]; custom: string }>
@@ -24,18 +25,30 @@ export function QuestionCardBody({ conversationId, request, onDone, client }: In
   const question = request.payload as AgentQuestion
   const [draft, setDraft] = React.useState<Draft>({})
   const touchedRef = React.useRef(false)
+  const [sending, setSending] = React.useState(false)
+
+  const run = async (action: "touch" | "answer" | "skip", rpc: Promise<void>) => {
+    if (action !== "touch") setSending(true)
+    try {
+      if (await runQuestionAction(action, rpc)) onDone("settled")
+    } catch (err) {
+      if (action === "touch") touchedRef.current = false
+      else setSending(false)
+      toast.error(err instanceof Error ? err.message : String(err))
+    }
+  }
 
   const touch = () => {
     if (touchedRef.current || !request.deadline) return
     touchedRef.current = true
-    client.touch(conversationId, question.id).catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+    void run("touch", client.touch(conversationId, question.id))
   }
 
   const answered = (q: AskedQuestion) => {
     const d = draft[q.id]
     return Boolean(d && (d.selected.length > 0 || d.custom.trim()))
   }
-  const canSubmit = question.questions.every((q) => q.optional || answered(q))
+  const canSubmit = !sending && question.questions.every((q) => q.optional || answered(q))
 
   const submit = () => {
     if (!canSubmit) return
@@ -43,13 +56,11 @@ export function QuestionCardBody({ conversationId, request, onDone, client }: In
       const d = draft[q.id] ?? { selected: [], custom: "" }
       return { id: q.id, selected: d.selected, ...(d.custom.trim() ? { custom: d.custom.trim() } : {}) }
     })
-    onDone()
-    client.answer(conversationId, question.id, answers).catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+    void run("answer", client.answer(conversationId, question.id, answers))
   }
 
   const skip = () => {
-    onDone()
-    client.skip(conversationId, question.id).catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+    void run("skip", client.skip(conversationId, question.id))
   }
 
   const toggle = (q: AskedQuestion, label: string) => {
@@ -101,7 +112,7 @@ export function QuestionCardBody({ conversationId, request, onDone, client }: In
       </div>
       <div className="flex min-w-0 items-center gap-1.5 px-1 pb-0.5 pt-1.5">
         {single?.allowCustom ? customOf(single, "flex-1") : <span className="flex-1" />}
-        <Button type="button" size="sm" variant="outline" onClick={skip}>
+        <Button type="button" size="sm" variant="outline" disabled={sending} onClick={skip}>
           {_t("action.skip")}
         </Button>
         <Button type="button" size="sm" disabled={!canSubmit} onClick={submit}>

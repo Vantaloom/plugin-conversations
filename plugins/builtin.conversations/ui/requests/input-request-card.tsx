@@ -42,7 +42,7 @@ export function InputRequestCard({
   onPrev: () => void
   onNext: () => void
   /** 这条处理完了（藏起来、跳到下一条）。 */
-  onDone: () => void
+  onDone: InputRequestBodyProps["onDone"]
   onDecide: (decision: "approve" | "reject", note: string) => void
 }) {
   const _t = useT(NS)

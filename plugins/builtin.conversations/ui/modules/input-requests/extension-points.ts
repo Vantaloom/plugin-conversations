@@ -48,7 +48,8 @@ export interface InputRequest {
 export interface InputRequestBodyProps {
   conversationId: string
   request: InputRequest
-  onDone: () => void
+  /** 不传参数只是暂藏，宿主已确认不再等待才传 settled。 */
+  onDone: (state?: "settled") => void
 }
 
 /** 用户对一条请求作出的决定。 */

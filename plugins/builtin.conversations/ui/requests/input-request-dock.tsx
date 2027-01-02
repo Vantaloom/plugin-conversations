@@ -18,7 +18,8 @@ import {
   type InputRequestSource,
 } from "../modules/input-requests/extension-points"
 import { InputRequestCard } from "./input-request-card"
-import { usePendingRequests } from "./pending-requests"
+import { settledRequests, usePendingRequests, useSettledRequests } from "./pending-requests"
+import { isSettled } from "./settled-requests"
 import { isDescendantOf, parentMapOf } from "./pending-select"
 import type { RequestFocus } from "./request-focus"
 
@@ -49,6 +50,7 @@ export function InputRequestDock({
   const running = snapshot.running
   const records = useConversationList()
   const pending = usePendingRequests()
+  const settled = useSettledRequests()
   const sources = useContributions<InputRequestSource>(INPUT_REQUEST_LISTS.sources)
   // 刚决定的先藏起来，不等后端回写；过一会儿还在等（决定没送到、RPC 失败）的就回到卡上。
   const [decided, setDecided] = React.useState<ReadonlyMap<string, number>>(() => new Map())
@@ -77,7 +79,7 @@ export function InputRequestDock({
     for (const source of ordered) {
       for (const request of source.select(events, { running })) {
         const key = `${source.id}:${request.id}`
-        if (decided.has(key) || seen.has(key)) continue
+        if (decided.has(key) || seen.has(key) || isSettled(settled, conversationId, key)) continue
         seen.add(key)
         out.push({ source, request, key, target: conversationId })
       }
@@ -96,7 +98,7 @@ export function InputRequestDock({
       })
     }
     return out
-  }, [sources, events, running, decided, pending, conversationId, parentOf, titleOf])
+  }, [sources, events, running, decided, settled, pending, conversationId, parentOf, titleOf])
 
   // 这个会话自己有锁输入框的请求在等（提问）：锁上；答完 / 过期 / 停下就解开。
   const locked = queue.some((q) => q.target === conversationId && q.source.locksComposer === true)
@@ -144,8 +146,9 @@ export function InputRequestDock({
           total={queue.length}
           onPrev={() => step(-1)}
           onNext={() => step(1)}
-          onDone={() => {
-            setDecided((prev) => new Map(prev).set(current.key, Date.now()))
+          onDone={(state) => {
+            if (state === "settled") settledRequests.settle(current.target, current.key)
+            else setDecided((prev) => new Map(prev).set(current.key, Date.now()))
             // 处理完停在下一条（原来的位置上），而不是跳回第一条。
             const following = queue[index + 1] ?? queue[index - 1]
             setCurrentKey(following ? following.key : null)

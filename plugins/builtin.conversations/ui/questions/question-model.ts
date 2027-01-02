@@ -3,6 +3,8 @@
 import { t } from "@vantaloom/plugin-sdk/shared/i18n"
 
 import type { AgentConversationFlowEvent } from "../modules/conversation-flow/api"
+import { isRoundCutUserEvent } from "../modules/conversation-data/round-cut"
+import { isBackgroundWakeNote } from "../flow/agent-conversation-flow/note-folding"
 import { NS } from "./i18n"
 
 export interface AskedOption {
@@ -46,15 +48,29 @@ export function questionOf(event: AgentConversationFlowEvent): AgentQuestion | u
   const raw = (event as { question?: unknown }).question
   if (!raw || typeof raw !== "object") return undefined
   const q = raw as Partial<AgentQuestion> & { answers?: unknown }
-  if (typeof q.id !== "string" || !Array.isArray(q.questions)) return undefined
+  if (typeof q.id !== "string" || !q.id.trim() || !Array.isArray(q.questions)) return undefined
+  const status = q.status ?? "pending"
+  const closed = event.status === "done" || event.status === "failed" || event.forkInherited
   return {
     id: q.id,
     message: typeof q.message === "string" ? q.message : "",
     questions: q.questions as AskedQuestion[],
-    status: (q.status as QuestionStatus) ?? "pending",
+    status: status === "pending" && closed ? "cancelled" : status,
     deadlineUnixMs: typeof q.deadlineUnixMs === "number" ? q.deadlineUnixMs : undefined,
     answers: answersOf(q.answers),
   }
+}
+
+/** 旧轮次没收尾的 pending 不随新一轮复活。宿主清单不带轮首，直接按清单选。 */
+export function pendingQuestions(events: readonly AgentConversationFlowEvent[]) {
+  const start = events.findLastIndex((e) => isRoundCutUserEvent(e) || isBackgroundWakeNote(e))
+  const pending: { event: AgentConversationFlowEvent; question: AgentQuestion }[] = []
+  for (let i = start + 1; i < events.length; i++) {
+    const event = events[i]!
+    const question = questionOf(event)
+    if (question?.status === "pending") pending.push({ event, question })
+  }
+  return pending
 }
 
 /** 一次问好几题时的说法：智能体写了总说明就用它，没写就写几个问题。 */
